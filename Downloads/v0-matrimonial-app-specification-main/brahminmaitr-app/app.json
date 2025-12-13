@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "BrahminMaitr",
+    "slug": "brahminmaitr-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {},
+    "web": {},
+    "extra": {
+      "eas": {
+        "projectId": "ptp6aiz0xdp8oedrnky14"
+      }
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
