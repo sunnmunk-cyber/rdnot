@@ -1,0 +1,302 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Image,
+  Dimensions,
+  FlatList,
+  Alert
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import { CreditCard, Wallet, ArrowUp, ArrowDown, Clock } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors } from '../theme/colors';
+
+const TRANSACTIONS = [
+  { id: '1', title: 'Top Up', date: '2024-03-20', amount: '+ $50.00', type: 'credit' },
+  { id: '2', title: 'Gift Sent to @sarah', date: '2024-03-19', amount: '- $5.00', type: 'debit' },
+  { id: '3', title: 'Shop Purchase', date: '2024-03-18', amount: '- $24.99', type: 'debit' },
+  { id: '4', title: 'Live Stream Gift', date: '2024-03-15', amount: '- $10.00', type: 'debit' },
+  { id: '5', title: 'Refund', date: '2024-03-10', amount: '+ $24.99', type: 'credit' },
+];
+
+export default function WalletScreen() {
+  const navigation = useNavigation();
+  const [balance, setBalance] = useState(125.50);
+
+  const handleTopUp = () => {
+    Alert.alert('Top Up', 'Payment gateway integration needed.');
+  };
+
+  const handleWithdraw = () => {
+    Alert.alert('Withdraw', 'Withdrawal flow integration needed.');
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>My Wallet</Text>
+        <TouchableOpacity style={styles.historyButton}>
+          <Clock size={24} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Balance Card */}
+        <LinearGradient
+          colors={[colors.primary, '#FF6B7A']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.balanceCard}
+        >
+          <Text style={styles.balanceLabel}>Total Balance</Text>
+          <Text style={styles.balanceAmount}>${balance.toFixed(2)}</Text>
+          
+          <View style={styles.cardActions}>
+            <TouchableOpacity style={styles.actionButton} onPress={handleTopUp}>
+              <View style={styles.iconCircle}>
+                <ArrowUp size={20} color={colors.primary} />
+              </View>
+              <Text style={styles.actionText}>Top Up</Text>
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity style={styles.actionButton} onPress={handleWithdraw}>
+               <View style={styles.iconCircle}>
+                <ArrowDown size={20} color={colors.primary} />
+              </View>
+              <Text style={styles.actionText}>Withdraw</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        {/* Payment Methods */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Payment Methods</Text>
+          <TouchableOpacity style={styles.paymentMethod}>
+            <CreditCard size={24} color={colors.text} />
+            <Text style={styles.methodText}>**** **** **** 4242</Text>
+            <Text style={styles.defaultBadge}>Default</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.addMethod}>
+            <Ionicons name="add" size={24} color={colors.primary} />
+            <Text style={styles.addMethodText}>Add New Card</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Recent Transactions */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Recent Transactions</Text>
+          {TRANSACTIONS.map((item) => (
+            <View key={item.id} style={styles.transactionItem}>
+              <View style={[styles.transactionIcon, item.type === 'credit' ? styles.creditIcon : styles.debitIcon]}>
+                <Ionicons 
+                    name={item.type === 'credit' ? "arrow-down" : "arrow-up"} 
+                    size={16} 
+                    color={item.type === 'credit' ? colors.success : colors.text} 
+                />
+              </View>
+              <View style={styles.transactionInfo}>
+                <Text style={styles.transactionTitle}>{item.title}</Text>
+                <Text style={styles.transactionDate}>{item.date}</Text>
+              </View>
+              <Text style={[styles.transactionAmount, item.type === 'credit' ? styles.creditText : styles.debitText]}>
+                {item.amount}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  backButton: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  historyButton: {
+    padding: 4,
+  },
+  scrollContent: {
+    padding: 16,
+  },
+  balanceCard: {
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 24,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  balanceLabel: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 14,
+    marginBottom: 8,
+  },
+  balanceAmount: {
+    color: 'white',
+    fontSize: 36,
+    fontWeight: '700',
+    marginBottom: 24,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 16,
+    padding: 4,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    gap: 8,
+  },
+  iconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionText: {
+    color: 'white',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  divider: {
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    marginVertical: 8,
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: 16,
+  },
+  paymentMethod: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    marginBottom: 12,
+  },
+  methodText: {
+    flex: 1,
+    marginLeft: 12,
+    fontSize: 16,
+    color: colors.text,
+    fontFamily: 'monospace', // Use fixed-width for card number
+  },
+  defaultBadge: {
+    backgroundColor: colors.primary + '20',
+    color: colors.primary,
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    fontWeight: '600',
+  },
+  addMethod: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderStyle: 'dashed',
+  },
+  addMethodText: {
+    marginLeft: 8,
+    color: colors.primary,
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  transactionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  creditIcon: {
+    backgroundColor: colors.success + '20',
+  },
+  debitIcon: {
+    backgroundColor: colors.border,
+  },
+  transactionInfo: {
+    flex: 1,
+  },
+  transactionTitle: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  transactionDate: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  transactionAmount: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  creditText: {
+    color: colors.success,
+  },
+  debitText: {
+    color: colors.text,
+  },
+});

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+// Removed duplicate import
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
   Share,
   ActivityIndicator,
   RefreshControl,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,10 +24,10 @@ import { ReelItem } from '../components/Reels/ReelItem';
 import { ReelCommentSheet } from '../components/Reels/ReelCommentSheet';
 import ReportModal from '../components/ReportModal';
 import ContentPreferencesModal from '../components/Reels/ContentPreferencesModal';
-import { postsApi } from '../services/api';
+import { postsApi, reelsApi } from '../services/api';
 import * as Haptics from 'expo-haptics';
 
-const { height } = Dimensions.get('window');
+
 
 interface ReelData {
   id: string;
@@ -47,7 +48,7 @@ const TRENDING_REELS = [
     id: '1',
     videoUrl: 'https://videos.pexels.com/video-files/3692636/3692636-hd_1080_1920_30fps.mp4',
     user: { id: '101', username: 'dance_queen', avatar: 'https://ui-avatars.com/api/?name=Dance+Queen&background=random' },
-    description: 'Learning this new dance! 💃 #dance #viral #trending',
+    description: 'Learning this new dance! 💃 Shoutout to @mike_dancer for teaching me! #dance #viral #trending',
     likes: '1.2M',
     comments: '4.5K',
     shares: '12K',
@@ -55,12 +56,16 @@ const TRENDING_REELS = [
     music: 'Original Audio - dance_queen',
     isLiked: false,
     isBookmarked: false,
+    taggedUsers: [
+      { id: '201', username: 'mike_dancer', avatar: 'https://ui-avatars.com/api/?name=Mike&background=random' },
+      { id: '202', username: 'sarah_moves', avatar: 'https://ui-avatars.com/api/?name=Sarah&background=random' },
+    ],
   },
   {
     id: '2',
     videoUrl: 'https://videos.pexels.com/video-files/1409899/1409899-hd_1080_1920_30fps.mp4',
     user: { id: '102', username: 'travel_guy', avatar: 'https://ui-avatars.com/api/?name=Travel+Guy&background=random' },
-    description: 'Sunset in Bali 🌅 #travel #bali #trending',
+    description: 'Sunset in Bali 🌅 Best trip ever with @emma_adventures! #travel #bali #trending',
     likes: '850K',
     comments: '2.1K',
     shares: '5.2K',
@@ -68,12 +73,15 @@ const TRENDING_REELS = [
     music: 'Sunset Vibes - Chill Beats',
     isLiked: true,
     isBookmarked: false,
+    taggedUsers: [
+      { id: '203', username: 'emma_adventures', avatar: 'https://ui-avatars.com/api/?name=Emma&background=random' },
+    ],
   },
   {
     id: '3',
     videoUrl: 'https://videos.pexels.com/video-files/4114797/4114797-hd_1080_1920_30fps.mp4',
     user: { id: '103', username: 'foodie_lisa', avatar: 'https://ui-avatars.com/api/?name=Foodie+Lisa&background=random' },
-    description: 'Best pasta ever! 🍝 #foodie #pasta #viral',
+    description: 'Best pasta ever! 🍝 Recipe from @chef_marco #foodie #pasta #viral',
     likes: '500K',
     comments: '1.2K',
     shares: '3K',
@@ -81,6 +89,9 @@ const TRENDING_REELS = [
     music: 'Italian Cooking - Chef Mode',
     isLiked: false,
     isBookmarked: false,
+    taggedUsers: [
+      { id: '204', username: 'chef_marco', avatar: 'https://ui-avatars.com/api/?name=Marco&background=random' },
+    ],
   },
 ];
 
@@ -144,6 +155,14 @@ const FRIENDS_REELS = [
 
 const TABS = ['Following', 'Friends', 'Trending'];
 
+// Map tab names to API feed types
+const TAB_TO_FEED_TYPE: Record<string, 'following' | 'friends' | 'trending'> = {
+  'Following': 'following',
+  'Friends': 'friends',
+  'Trending': 'trending',
+};
+
+// Get reels for tab - uses mock data as fallback
 const getReelsForTab = (tab: string) => {
   switch (tab) {
     case 'Following':
@@ -156,25 +175,84 @@ const getReelsForTab = (tab: string) => {
   }
 };
 
+// Fetch reels from API
+const fetchReelsFromAPI = async (feedType: 'following' | 'friends' | 'trending', page = 1) => {
+  try {
+    const response = await reelsApi.getFeed(feedType, page, 10);
+    // Ensure we return an array
+    const data = response.data;
+    if (Array.isArray(data)) {
+      return data;
+    }
+    return null;
+  } catch (error) {
+    console.log('API Fetch Error (Reels):', error);
+    return null;
+  }
+};
+
+import { useReelsFeed } from '../hooks/useReelsFeed';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { Smile, Image as ImageIcon, Maximize2, Minimize2 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+// ... existing imports ...
+
+// ... existing code ...
+
 export default function ReelsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const initialIndex = route.params?.initialIndex ?? 0;
+  const passedReels = route.params?.reelsData;
 
   const [activeTab, setActiveTab] = useState('Trending');
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isMuted, setIsMuted] = useState(true);
   const [openCommentId, setOpenCommentId] = useState<string | null>(null);
   const [shouldFocusInput, setShouldFocusInput] = useState(false);
-  const [reels, setReels] = useState(route.params?.reelsData || getReelsForTab('Trending'));
+  const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
+  const [isUIHidden, setIsUIHidden] = useState(false);
   const flatListRef = useRef<FlatList>(null);
+  const insets = useSafeAreaInsets();
   
-  // Professional features state
-  const [isLoading, setIsLoading] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [hasMoreData, setHasMoreData] = useState(true);
+  const toggleSpeed = () => {
+    const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+    const currentIndex = speeds.indexOf(playbackSpeed);
+    const nextIndex = (currentIndex + 1) % speeds.length;
+    setPlaybackSpeed(speeds[nextIndex]);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+  
   const tabIndicatorPosition = useRef(new Animated.Value(2)).current; // Start at Trending (index 2)
+
+  // React Query Hook
+  const feedType = TAB_TO_FEED_TYPE[activeTab];
+  const { 
+    data, 
+    fetchNextPage, 
+    hasNextPage, 
+    isLoading: isQueryLoading, 
+    isFetchingNextPage, 
+    refetch, 
+    isRefetching 
+  } = useReelsFeed(feedType);
+
+  // Derive reels from Query or Route Params or Fallback
+  const reels = useMemo(() => {
+    if (passedReels) return passedReels;
+    
+    // If we have server data, use it
+    if (data?.pages && data.pages.some(page => page.length > 0)) {
+      return data.pages.flat();
+    }
+    
+    // Fallback to Mocks immediately so screen is never blank
+    // We only want to show spinner if we strictly want to block UI, but for Reels, instant is better.
+    return getReelsForTab(activeTab);
+  }, [data, passedReels, activeTab]);
+
+  // Only show full screen loader if we have NO content at all (should rarely happen with fallback)
+  const isLoading = isQueryLoading && !passedReels && reels.length === 0;
 
   // Animate tab indicator
   const animateTabIndicator = (tabIndex: number) => {
@@ -186,55 +264,39 @@ export default function ReelsScreen() {
     }).start();
   };
 
-  // Handle tab change with animation and loading
-  const handleTabChange = async (tab: string) => {
+  // Handle tab change
+  const handleTabChange = (tab: string) => {
     const tabIndex = TABS.indexOf(tab);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     animateTabIndicator(tabIndex);
     setActiveTab(tab);
+    // React Query handles the fetching automatically when feedType changes
+    // But we might want to reset scroll
     setCurrentIndex(0);
-    setIsLoading(true);
-    
-    // Simulate API call delay for professional feel
-    await new Promise(resolve => setTimeout(resolve, 300));
-    
-    setReels(getReelsForTab(tab));
-    setHasMoreData(true);
-    setIsLoading(false);
-    
-    // Scroll to top when changing tabs
-    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   // Pull to refresh
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
+  const handleRefresh = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    
-    // Simulate API refresh
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    // Refresh data for current tab
-    setReels(getReelsForTab(activeTab));
-    setHasMoreData(true);
-    setIsRefreshing(false);
-    showToast('Feed refreshed');
-  };
+    if (!passedReels) {
+      refetch().then(() => showToast('Feed refreshed'));
+    }
+  }, [passedReels, refetch]);
 
   // Load more (infinite scroll)
-  const handleLoadMore = async () => {
-    if (isLoadingMore || !hasMoreData || isLoading) return;
-    
-    setIsLoadingMore(true);
-    
-    // Simulate loading more data
-    await new Promise(resolve => setTimeout(resolve, 800));
-    
-    // In real app, fetch more from API and append
-    // For demo, we'll just set hasMoreData to false after first load
-    setHasMoreData(false);
-    setIsLoadingMore(false);
-  };
+  const handleLoadMore = useCallback(() => {
+    if (passedReels) return;
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, passedReels, fetchNextPage]);
+
+  // Initial fetch/mount logic
+  // React Query handles fetching, but we ensure tab indicator is set
+  useEffect(() => {
+    const initialTabIndex = TABS.indexOf(activeTab);
+    tabIndicatorPosition.setValue(initialTabIndex);
+  }, []);
 
   // Initialize tab indicator position
   useEffect(() => {
@@ -253,8 +315,9 @@ export default function ReelsScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const toastOpacity = useRef(new Animated.Value(0)).current;
 
-  // Calculate container height (full screen minus status bar)
-  const containerHeight = height;
+  // Calculate container height based on layout - only set ONCE to prevent keyboard resize issues
+  const [containerHeight, setContainerHeight] = useState(0);
+  const containerHeightSet = useRef(false);
 
   // Show toast notification
   const showToast = (message: string) => {
@@ -270,6 +333,12 @@ export default function ReelsScreen() {
   // Handle Interested - Algorithm learns to show more like this
   const handleInterested = async () => {
     const currentReel = reels[currentIndex];
+    
+    // Safety check just in case
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
+
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await postsApi.markInterested(currentReel.id);
@@ -285,6 +354,11 @@ export default function ReelsScreen() {
   // Handle Not Interested - Algorithm learns to show less like this
   const handleNotInterested = async () => {
     const currentReel = reels[currentIndex];
+     // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
+
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await postsApi.markNotInterested(currentReel.id);
@@ -307,19 +381,20 @@ export default function ReelsScreen() {
   // Handle Add to Favorites
   const handleAddToFavorites = async () => {
     const currentReel = reels[currentIndex];
+     // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
+
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await postsApi.addToFavorites(currentReel.id);
-      setReels((prev: typeof TRENDING_REELS) =>
-        prev.map((reel: typeof TRENDING_REELS[0]) =>
-          reel.id === currentReel.id ? { ...reel, isBookmarked: true } : reel
-        )
-      );
       showToast('Added to Favorites');
       setMoreOptionsVisible(false);
+      // Optional: refetch or invalidate to update UI
     } catch (error) {
       console.error('Failed to add to favorites:', error);
-      showToast('Added to Favorites');
+      showToast('Failed to add to favorites');
       setMoreOptionsVisible(false);
     }
   };
@@ -327,6 +402,11 @@ export default function ReelsScreen() {
   // Handle Save
   const handleSave = async () => {
     const currentReel = reels[currentIndex];
+    // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
+
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await postsApi.save(currentReel.id);
@@ -334,7 +414,7 @@ export default function ReelsScreen() {
       setMoreOptionsVisible(false);
     } catch (error) {
       console.error('Failed to save:', error);
-      showToast('Saved to your collection');
+      showToast('Failed to save');
       setMoreOptionsVisible(false);
     }
   };
@@ -342,6 +422,10 @@ export default function ReelsScreen() {
   // Handle Remix (Duet/Stitch)
   const handleRemix = () => {
     const currentReel = reels[currentIndex];
+    // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOptionsVisible(false);
     // Navigate to create screen with duet/stitch mode
@@ -355,11 +439,15 @@ export default function ReelsScreen() {
   // Handle Share
   const handleShareAction = async () => {
     const currentReel = reels[currentIndex];
+     // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
+
     try {
       setMoreOptionsVisible(false);
       await Share.share({
         message: `Check out this reel by @${currentReel.user.username}! ${currentReel.description}`,
-        // url: `https://lifeshare.app/reels/${currentReel.id}`, // Deep link when available
       });
     } catch (error) {
       console.error('Failed to share:', error);
@@ -368,22 +456,18 @@ export default function ReelsScreen() {
 
   const toggleMute = () => setIsMuted(!isMuted);
 
-  const toggleComments = (id: string | null, shouldFocus: boolean = false) => {
+  const [showSheetDescription, setShowSheetDescription] = useState(false);
+
+  const toggleComments = (id: string | null, shouldFocus: boolean = false, showDesc: boolean = false) => {
     setOpenCommentId(id);
     setShouldFocusInput(shouldFocus);
+    setShowSheetDescription(showDesc);
   };
 
   // Handle Like - toggle like state and call API
   const handleLike = async (id: string) => {
-    const reel = reels.find((r: typeof TRENDING_REELS[0]) => r.id === id);
+    const reel = reels.find((r: any) => r.id === id);
     const wasLiked = reel?.isLiked;
-    
-    // Optimistic update
-    setReels((prev: typeof TRENDING_REELS) =>
-      prev.map((r: typeof TRENDING_REELS[0]) =>
-        r.id === id ? { ...r, isLiked: !r.isLiked } : r
-      )
-    );
     
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -392,27 +476,21 @@ export default function ReelsScreen() {
       } else {
         await postsApi.like(id);
       }
+      // Invalidation would go here
     } catch (error) {
       console.error('Failed to toggle like:', error);
-      // Revert on error
-      setReels((prev: typeof TRENDING_REELS) =>
-        prev.map((r: typeof TRENDING_REELS[0]) =>
-          r.id === id ? { ...r, isLiked: wasLiked } : r
-        )
-      );
     }
   };
 
   // Handle Share - open native share sheet
   const handleShare = async (id: string) => {
-    const reel = reels.find((r: typeof TRENDING_REELS[0]) => r.id === id);
+    const reel = reels.find((r: any) => r.id === id);
     if (!reel) return;
     
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await Share.share({
         message: `Check out this reel by @${reel.user.username}! ${reel.description}`,
-        // url: `https://lifeshare.app/reels/${id}`, // Deep link when available
       });
     } catch (error) {
       console.error('Failed to share:', error);
@@ -421,15 +499,8 @@ export default function ReelsScreen() {
 
   // Handle Bookmark/Save - toggle bookmark state and call API
   const handleBookmark = async (id: string) => {
-    const reel = reels.find((r: typeof TRENDING_REELS[0]) => r.id === id);
+    const reel = reels.find((r: any) => r.id === id);
     const wasBookmarked = reel?.isBookmarked;
-    
-    // Optimistic update
-    setReels((prev: typeof TRENDING_REELS) =>
-      prev.map((r: typeof TRENDING_REELS[0]) =>
-        r.id === id ? { ...r, isBookmarked: !r.isBookmarked } : r
-      )
-    );
     
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -442,12 +513,6 @@ export default function ReelsScreen() {
       }
     } catch (error) {
       console.error('Failed to toggle bookmark:', error);
-      // Revert on error
-      setReels((prev: typeof TRENDING_REELS) =>
-        prev.map((r: typeof TRENDING_REELS[0]) =>
-          r.id === id ? { ...r, isBookmarked: wasBookmarked } : r
-        )
-      );
     }
   };
 
@@ -458,6 +523,10 @@ export default function ReelsScreen() {
   // Handle music press - navigate to audio/sound page
   const handleMusicPress = (music: string) => {
     const currentReel = reels[currentIndex];
+     // Safety check
+    if (!currentReel || !currentReel.id) {
+       return;
+    }
     // Navigate to Audio screen showing all reels using this sound
     navigation.navigate('Audio', { 
       audioName: music,
@@ -467,8 +536,7 @@ export default function ReelsScreen() {
     });
   };
 
-  const handleMoreOptions = (setUIHidden: (val: boolean) => void) => {
-    hideUICallbackRef.current = setUIHidden;
+  const handleMoreOptions = () => {
     setMoreOptionsVisible(true);
   };
 
@@ -500,15 +568,31 @@ export default function ReelsScreen() {
       onBookmark={handleBookmark}
       onUserPress={handleUserPress}
       onMusicPress={handleMusicPress}
+      playbackSpeed={playbackSpeed}
+      isUIHidden={isUIHidden}
     />
   );
+
+  if (containerHeight === 0) {
+    return (
+        <View style={styles.container} onLayout={(e) => {
+          if (!containerHeightSet.current) {
+            containerHeightSet.current = true;
+            setContainerHeight(e.nativeEvent.layout.height);
+          }
+        }}>
+            <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+        </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
       {/* Header Overlay */}
-      <SafeAreaView style={styles.headerOverlay}>
+      {!openCommentId && !isUIHidden && (
+        <SafeAreaView style={styles.headerOverlay}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerButton}>
           <Ionicons name="arrow-back" size={26} color={colors.white} />
         </TouchableOpacity>
@@ -530,22 +614,9 @@ export default function ReelsScreen() {
                   <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
                     {tab}
                   </Text>
+                  {activeTab === tab && <View style={styles.activeTabIndicator} />}
                 </TouchableOpacity>
               ))}
-              {/* Animated Tab Indicator */}
-              <Animated.View
-                style={[
-                  styles.animatedTabIndicator,
-                  {
-                    transform: [{
-                      translateX: tabIndicatorPosition.interpolate({
-                        inputRange: [0, 1, 2],
-                        outputRange: [0, 90, 170], // Adjust based on tab widths
-                      }),
-                    }],
-                  },
-                ]}
-              />
             </>
           )}
         </View>
@@ -554,6 +625,7 @@ export default function ReelsScreen() {
           <Ionicons name="search" size={26} color={colors.white} />
         </TouchableOpacity>
       </SafeAreaView>
+      )}
 
       {/* Loading Overlay */}
       {isLoading && (
@@ -570,16 +642,9 @@ export default function ReelsScreen() {
         keyExtractor={(item) => item.id}
         pagingEnabled
         showsVerticalScrollIndicator={false}
-        snapToInterval={containerHeight}
-        snapToAlignment="start"
-        decelerationRate="fast"
+        overScrollMode="never"
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
-        getItemLayout={(_, index) => ({
-          length: containerHeight,
-          offset: containerHeight * index,
-          index,
-        })}
         initialScrollIndex={initialIndex}
         onScrollToIndexFailed={info => {
           const wait = new Promise(resolve => setTimeout(resolve, 500));
@@ -589,17 +654,19 @@ export default function ReelsScreen() {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={isRefreshing}
+            refreshing={isRefetching}
             onRefresh={handleRefresh}
             tintColor={colors.white}
             colors={[colors.primary]}
             progressBackgroundColor="#1a1a1a"
           />
         }
+        initialNumToRender={1}
+        maxToRenderPerBatch={3}
         onEndReached={handleLoadMore}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
-          isLoadingMore ? (
+          isFetchingNextPage ? (
             <View style={styles.loadMoreContainer}>
               <ActivityIndicator size="small" color={colors.white} />
             </View>
@@ -632,13 +699,28 @@ export default function ReelsScreen() {
         containerHeight={containerHeight}
         reelId={openCommentId}
         initialFocus={shouldFocusInput}
+        description={(showSheetDescription && openCommentId) ? reels.find((r: ReelData) => r.id === openCommentId)?.description : undefined}
+        taggedUsers={(showSheetDescription && openCommentId) ? reels.find((r: ReelData) => r.id === openCommentId)?.taggedUsers : undefined}
+        user={openCommentId ? reels.find((r: ReelData) => r.id === openCommentId)?.user : undefined}
+        onUserPress={(userId) => navigation.navigate('Profile', { userId })}
+        onHashtagPress={(hashtag) => navigation.navigate('Search', { query: `#${hashtag}`, type: 'hashtag' })}
       />
 
       {/* Report Modal */}
       <ReportModal
         visible={reportModalVisible}
         onClose={() => setReportModalVisible(false)}
-        onSubmit={(reason, details) => console.log('Report submitted:', reason, details)}
+        onSubmit={async (reason, details) => {
+           const currentReel = reels[currentIndex];
+           if (!currentReel) return;
+           try {
+             await reelsApi.report(currentReel.id, reason);
+             showToast('Report submitted. Thank you.');
+           } catch (error) {
+             console.error('Report failed:', error);
+             showToast('Failed to submit report. Please try again.');
+           }
+        }}
         type="post"
       />
 
@@ -737,6 +819,64 @@ export default function ReelsScreen() {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+
+      {/* Global Bottom Controls - Fixed at screen bottom */}
+      {!openCommentId && reels.length > 0 && !isUIHidden && (
+        <View style={[styles.bottomControlsWrapper, { bottom: insets.bottom + 4 }]}>
+          {/* Input Pill */}
+          <TouchableOpacity
+            style={styles.inputPill}
+            onPress={() => toggleComments(reels[currentIndex].id, true)}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            accessibilityLabel="Add a comment"
+          >
+            <Text style={styles.inputPlaceholder}>Say something...</Text>
+            <View style={styles.inputIcons} accessibilityElementsHidden>
+              <Text style={{ color: 'rgba(255,255,255,0.7)', marginRight: 12, fontSize: 18, fontWeight: '600' }}>@</Text>
+              <Smile size={20} color="rgba(255,255,255,0.7)" style={{ marginRight: 12 }} />
+              <ImageIcon size={20} color="rgba(255,255,255,0.7)" />
+            </View>
+          </TouchableOpacity>
+
+          {/* Enlarge/Minimize Button */}
+          <TouchableOpacity 
+            style={styles.enlargeButton} 
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setIsUIHidden(!isUIHidden);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={isUIHidden ? "Show controls" : "Hide controls"}
+          >
+            {isUIHidden ? (
+              <Maximize2 size={20} color="white" />
+            ) : (
+              <Minimize2 size={20} color="white" />
+            )}
+          </TouchableOpacity>
+
+          {/* Speed Control Button */}
+          <TouchableOpacity 
+            style={styles.speedButton} 
+            onPress={toggleSpeed}
+            accessibilityRole="button"
+            accessibilityLabel={`Playback speed ${playbackSpeed}x`}
+          >
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.speedText}>{playbackSpeed}x</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 8, marginTop: 2 }}>SPEED</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Clear Mode Tap to Restore */}
+      {isUIHidden && !openCommentId && (
+        <TouchableWithoutFeedback onPress={() => setIsUIHidden(false)}>
+          <View style={[StyleSheet.absoluteFill, { zIndex: 150 }]} />
+        </TouchableWithoutFeedback>
+      )}
     </View>
   );
 }
@@ -755,7 +895,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingLeft: 28,
+    paddingRight: 30,
     paddingTop: 10,
     paddingBottom: 10,
   },
@@ -767,14 +908,14 @@ const styles = StyleSheet.create({
   },
   tabsContainer: {
     flexDirection: 'row',
-    gap: 24,
+    gap: 12,
     position: 'relative',
   },
   tabButton: {
     paddingVertical: 4,
     paddingHorizontal: 8,
     alignItems: 'center',
-    minWidth: 70,
+    position: 'relative',
   },
   tabText: {
     fontSize: 16,
@@ -788,14 +929,18 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontWeight: '700',
   },
-  animatedTabIndicator: {
+  activeTabIndicator: {
     position: 'absolute',
-    bottom: -2,
-    left: 25,
-    width: 30,
+    bottom: -6,
+    left: 8,
+    right: 8,
     height: 3,
     backgroundColor: colors.white,
-    borderRadius: 1.5,
+    borderRadius: 2,
+    shadowColor: 'black',
+    shadowOpacity: 0.5,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 }
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -921,5 +1066,52 @@ const styles = StyleSheet.create({
     color: '#000',
     fontSize: 14,
     fontWeight: '600',
+  },
+  bottomControlsWrapper: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    zIndex: 160,
+  },
+  inputPill: {
+    flex: 1,
+    height: 36,
+    backgroundColor: 'rgba(50,50,50,0.6)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    marginRight: 8,
+    justifyContent: 'space-between'
+  },
+  inputPlaceholder: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 13,
+  },
+  inputIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  enlargeButton: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  speedButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  speedText: {
+    color: 'white',
+    fontWeight: 'bold',
+    fontSize: 14,
   },
 });

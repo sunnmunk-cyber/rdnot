@@ -1,0 +1,46 @@
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Post, Product } from './index';
+
+export type RootStackParamList = {
+  Main: undefined;
+  Login: undefined;
+  Signup: undefined;
+  PostDetail: { post: Post; postsList?: Post[]; initialIndex?: number; headerTitle?: string };
+  ProductDetail: { product: Product };
+  Messages: undefined;
+  Chat: { conversationId: string; user?: any };
+  ChatOptions: { conversationId: string };
+  NewMessage: undefined;
+  Notifications: undefined;
+  EditProfile: undefined;
+  Settings: undefined;
+  Collections: undefined;
+  Search: undefined;
+  Cart: undefined;
+  Communities: undefined;
+  CreatorDashboard: undefined;
+  UserProfile: { userId: string };
+  Local: undefined;
+  Map: undefined;
+  Shop: { shopId?: string };
+  Reels: { initialIndex?: number };
+  Audio: { audioId: string };
+  Stories: { storyIndex?: number };
+  VideoDetail: { videoId: string };
+  LiveStream: { streamId?: string };
+  PrivacyPolicy: undefined;
+  Terms: undefined;
+  Capture: undefined;
+  ChooseAlbum: undefined;
+  CreateText: undefined;
+  Subcategory: undefined;
+  CommunityDetail: { communityId: string };
+  PlaceDetail: { placeId: string };
+  Create: undefined;
+  SellerDashboard: undefined;
+  MyProducts: undefined;
+  AddProduct: { product?: any };
+};
+
+export type PostDetailProps = NativeStackScreenProps<RootStackParamList, 'PostDetail'>;
+export type ShopProps = NativeStackScreenProps<RootStackParamList, 'Shop'>;
