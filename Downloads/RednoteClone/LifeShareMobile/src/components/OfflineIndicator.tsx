@@ -3,13 +3,24 @@ import { Platform, Text, StyleSheet, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function OfflineIndicator() {
+  return null;
+}
+
+function OfflineIndicatorDisabled() {
   const [isOnline, setIsOnline] = useState(true);
   const translateY = useRef(new Animated.Value(-50)).current;
 
-  useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-    
-    // Use web's navigator.onLine on web platform
+    useEffect(() => {
+      let unsubscribe: (() => void) | undefined;
+      
+      // Check for forced offline mode via env var
+      const forceOffline = process.env.EXPO_PUBLIC_FORCE_OFFLINE === 'true';
+      if (forceOffline) {
+        setIsOnline(false);
+        return;
+      }
+      
+      // Use web's navigator.onLine on web platform
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
         setIsOnline(navigator.onLine);

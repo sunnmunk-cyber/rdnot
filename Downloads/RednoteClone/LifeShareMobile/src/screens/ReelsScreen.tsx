@@ -40,6 +40,12 @@ interface ReelData {
   favorites: string;
   music: string;
   isLiked: boolean;
+  taggedProduct?: {
+    id: string;
+    name: string;
+    price: number;
+    imageUrl?: string;
+  };
 }
 
 // Mock data for different tabs
@@ -193,7 +199,7 @@ const fetchReelsFromAPI = async (feedType: 'following' | 'friends' | 'trending',
 
 import { useReelsFeed } from '../hooks/useReelsFeed';
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { Smile, Image as ImageIcon, Maximize2, Minimize2 } from 'lucide-react-native';
+import { Smile, Image as ImageIcon, Maximize2, Minimize2, MoveDiagonal } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // ... existing imports ...
 
@@ -315,9 +321,8 @@ export default function ReelsScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const toastOpacity = useRef(new Animated.Value(0)).current;
 
-  // Calculate container height based on layout - only set ONCE to prevent keyboard resize issues
+  // Calculate container height based on layout
   const [containerHeight, setContainerHeight] = useState(0);
-  const containerHeightSet = useRef(false);
 
   // Show toast notification
   const showToast = (message: string) => {
@@ -575,12 +580,7 @@ export default function ReelsScreen() {
 
   if (containerHeight === 0) {
     return (
-        <View style={styles.container} onLayout={(e) => {
-          if (!containerHeightSet.current) {
-            containerHeightSet.current = true;
-            setContainerHeight(e.nativeEvent.layout.height);
-          }
-        }}>
+        <View style={styles.container} onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
         </View>
     );
@@ -704,6 +704,8 @@ export default function ReelsScreen() {
         user={openCommentId ? reels.find((r: ReelData) => r.id === openCommentId)?.user : undefined}
         onUserPress={(userId) => navigation.navigate('Profile', { userId })}
         onHashtagPress={(hashtag) => navigation.navigate('Search', { query: `#${hashtag}`, type: 'hashtag' })}
+        playbackSpeed={playbackSpeed}
+        onToggleSpeed={toggleSpeed}
       />
 
       {/* Report Modal */}
@@ -747,12 +749,18 @@ export default function ReelsScreen() {
       >
         <TouchableWithoutFeedback onPress={() => setMoreOptionsVisible(false)}>
           <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View style={styles.modalHandle} />
-              </View>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View style={styles.modalHandle} />
+                  <TouchableOpacity 
+                    style={styles.modalCloseButton} 
+                    onPress={() => setMoreOptionsVisible(false)}
+                  >
+                    <Ionicons name="close" size={24} color="#fff" />
+                  </TouchableOpacity>
+                </View>
 
-              {/* Quick Actions Row */}
+                {/* Quick Actions Row */}
               <View style={styles.quickActionsRow}>
                 <TouchableOpacity style={styles.quickActionItem} onPress={handleSave}>
                   <View style={styles.quickActionCircle}>
@@ -850,9 +858,9 @@ export default function ReelsScreen() {
             accessibilityLabel={isUIHidden ? "Show controls" : "Hide controls"}
           >
             {isUIHidden ? (
-              <Maximize2 size={20} color="white" />
-            ) : (
               <Minimize2 size={20} color="white" />
+            ) : (
+              <Maximize2 size={20} color="white" />
             )}
           </TouchableOpacity>
 
@@ -997,14 +1005,23 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
+    position: 'relative',
+    width: '100%',
   },
   modalHandle: {
     width: 40,
     height: 5,
     borderRadius: 2.5,
     backgroundColor: '#666',
+  },
+  modalCloseButton: {
+    position: 'absolute',
+    right: 0,
+    padding: 4,
   },
   modalOption: {
     flexDirection: 'row',

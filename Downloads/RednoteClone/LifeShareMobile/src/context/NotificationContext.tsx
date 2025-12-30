@@ -23,7 +23,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const navigationRef = useRef(navigation);
   navigationRef.current = navigation;
   
-  const { isAuthenticated } = useAuth();
+  const authContext = useAuth();
+  const isAuthenticated = authContext?.isAuthenticated ?? false;
   const { showInfo } = useToast();
   const [pushToken, setPushToken] = useState<string | null>(null);
   const [isEnabled, setIsEnabled] = useState(false);

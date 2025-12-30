@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,26 +6,28 @@ import {
   FlatList,
   Image,
   TouchableOpacity,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors } from '../theme/colors';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { usersApi, notificationsApi } from '../services/api';
 
-// notifications mock data pending backend implementation
-// (Kept for reference or fallback if needed)
-const notifications = [
+// Fallback mock data if backend returns empty
+const DEFAULT_NOTIFICATIONS = [
   { id: '1', type: 'like', user: { name: 'Sarah', avatar: 'https://picsum.photos/50/50?random=1' }, content: 'liked your post', time: '2m', read: false },
 ];
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usersApi, notificationsApi } from '../services/api';
-import { User } from '../types';
+type ViewMode = 'hub' | 'likes' | 'followers' | 'comments';
 
 export default function NotificationsScreen() {
   const navigation = useNavigation();
   const queryClient = useQueryClient();
+  const [viewMode, setViewMode] = useState<ViewMode>('hub');
 
+  // Follow Requests Query
   const { data: requests = [] } = useQuery({
     queryKey: ['follow-requests'],
     queryFn: async () => {
@@ -52,6 +54,22 @@ export default function NotificationsScreen() {
     }
   });
 
+  // Notifications Query
+  const { data: notificationsData = [], isLoading } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: async () => {
+      try {
+        const response = await notificationsApi.getAll();
+        // If API returns empty, use fallback for development/demo (optional)
+        // return response.data.length ? response.data : DEFAULT_NOTIFICATIONS; 
+        return response.data; 
+      } catch (e) {
+        return [];
+      } 
+    },
+    refetchInterval: 30000 
+  });
+
   const getIcon = (type: string) => {
     switch (type) {
       case 'like': return { name: 'heart', color: colors.like };
@@ -62,56 +80,53 @@ export default function NotificationsScreen() {
     }
   };
 
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const categoriesFilter = ['All', 'Likes', 'Comments', 'Mentions', 'Follows'];
-
-  // Notifications query
-  const { data: notificationsData = [], isLoading } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: async () => {
-      try {
-        const response = await notificationsApi.getAll();
-        return response.data;
-      } catch (e) {
-        return [];
-      } 
-    },
-    // Poll every 30 seconds
-    refetchInterval: 30000 
-  });
-
-  const getFilteredNotifications = () => {
-    // Map backend types to frontend expectations if necessary, 
-    // or assume we use the backend types directly. 
-    // Current backend types: type: 'like' | 'comment' | 'follow'
-    // Frontend mock had 'mention' as well.
-    // We should map backend data to display format.
-    
-    // Safety check just in case
+  // Filter notifications based on viewMode
+  const filteredNotifications = useMemo(() => {
     const safeData = Array.isArray(notificationsData) ? notificationsData : [];
+    
+    switch (viewMode) {
+        case 'likes':
+            return safeData.filter((n: any) => n.type === 'like');
+        case 'followers':
+            return safeData.filter((n: any) => n.type === 'follow');
+        case 'comments':
+            return safeData.filter((n: any) => n.type === 'comment' || n.type === 'mention');
+        default:
+            return safeData.filter((n: any) => !['like', 'follow', 'comment', 'mention'].includes(n.type));
+    }
+  }, [viewMode, notificationsData]);
 
-    if (selectedCategory === 'All') return safeData;
-    
-    const typeMap: Record<string, string> = { 
-        'Likes': 'like', 
-        'Comments': 'comment', 
-        'Mentions': 'mention', 
-        'Follows': 'follow' 
-    };
-    
-    return safeData.filter((n: any) => n.type === typeMap[selectedCategory]);
+  // Counts for badges
+  const counts = useMemo(() => {
+    const safeData = Array.isArray(notificationsData) ? notificationsData : [];
+    const likes = safeData.filter((n: any) => n.type === 'like' && !n.isRead).length;
+    const follows = safeData.filter((n: any) => n.type === 'follow' && !n.isRead).length + requests.length;
+    const comments = safeData.filter((n: any) => (n.type === 'comment' || n.type === 'mention') && !n.isRead).length;
+    return { likes, follows, comments };
+  }, [notificationsData, requests]);
+
+
+
+  const handleNotificationPress = (item: any) => {
+    if (item.type === 'follow') {
+        const userId = item.actor?.id || item.actorId;
+        if (userId) (navigation as any).navigate('UserProfile', { userId });
+    } else if (['like', 'comment', 'mention'].includes(item.type)) {
+        const postId = item.postId || item.entityId || item.contentId || item.data?.postId;
+        if (postId) (navigation as any).navigate('PostDetail', { postId });
+    }
   };
 
   const renderNotification = ({ item }: { item: any }) => {
     const icon = getIcon(item.type);
-    
-    // Determine user data structure from backend response
-    // Backend: notification { actor: { username, avatar... } }
     const actorName = item.actor?.displayName || item.actor?.username || 'Someone';
     const actorAvatar = item.actor?.avatar || item.actor?.profileImageUrl || 'https://via.placeholder.com/50';
 
     return (
-      <TouchableOpacity style={[styles.notificationItem, !item.isRead && styles.unread]}>
+      <TouchableOpacity 
+        style={[styles.notificationItem, !item.isRead && styles.unread]}
+        onPress={() => handleNotificationPress(item)}
+      >
         <View style={styles.avatarContainer}>
           <Image source={{ uri: actorAvatar }} style={styles.avatar} />
           <View style={[styles.iconBadge, { backgroundColor: icon.color }]}>
@@ -119,7 +134,7 @@ export default function NotificationsScreen() {
           </View>
         </View>
         <View style={styles.content}>
-          <Text style={styles.text}>
+          <Text style={styles.text} numberOfLines={2}>
             <Text style={styles.userName}>{actorName}</Text> {item.message}
           </Text>
           <Text style={styles.time}>{new Date(item.createdAt).toLocaleDateString()}</Text>
@@ -130,8 +145,7 @@ export default function NotificationsScreen() {
                  <Text style={styles.followBtnTextSmall}>Follow</Text>
              </TouchableOpacity>
         ) : (item.type === 'like' || item.type === 'comment' || item.type === 'mention') ? (
-             // Ideally fetching post thumbnail here if available in notification payload
-             <Image source={{ uri: `https://picsum.photos/50/50?random=${item.id}` }} style={styles.postPreview} />
+             <Image source={{ uri: item.postImage || `https://picsum.photos/50/50?random=${item.id}` }} style={styles.postPreview} />
         ) : (
              !item.isRead && <View style={styles.unreadDot} />
         )}
@@ -139,6 +153,7 @@ export default function NotificationsScreen() {
     );
   };
 
+  // HUB VIEW
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -146,67 +161,72 @@ export default function NotificationsScreen() {
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.title}>Notifications</Text>
-        <TouchableOpacity>
-          <Ionicons name="filter" size={24} color={colors.text} />
-        </TouchableOpacity>
+        <View style={{ width: 24 }} />
       </View>
 
-      <View style={styles.categoriesContainer}>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={categoriesFilter}
-            keyExtractor={item => item}
-            contentContainerStyle={{ paddingHorizontal: 16 }}
-            renderItem={({ item }) => (
-                <TouchableOpacity 
-                    style={[styles.categoryPill, selectedCategory === item && styles.activeCategoryPill]}
-                    onPress={() => setSelectedCategory(item)}
-                >
-                    <Text style={[styles.categoryText, selectedCategory === item && styles.activeCategoryText]}>{item}</Text>
-                </TouchableOpacity>
-            )}
-          />
-      </View>
+      <ScrollView style={styles.hubContent}>
+        {/* Category Cards */}
+        <View style={styles.categoryGrid}>
+            <TouchableOpacity 
+                style={styles.categoryCard} 
+                onPress={() => (navigation as any).navigate('NotificationSubPage', { type: 'likes', title: 'Likes & Saves' })}
+                activeOpacity={0.9}
+            >
+                <View style={[styles.categoryIcon, { backgroundColor: '#FF4D4D' }]}>
+                    <Ionicons name="heart" size={24} color="white" />
+                </View>
+                <Text style={styles.categoryLabel}>Likes & Saves</Text>
+                {counts.likes > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{counts.likes}</Text></View>}
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} style={styles.chevron} />
+            </TouchableOpacity>
 
-      <FlatList
-        data={getFilteredNotifications()}
-        renderItem={renderNotification}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={
-          <>
-            {requests.length > 0 && selectedCategory === 'All' && (
-              <View style={styles.requestsSection}>
-                <Text style={styles.sectionTitle}>Follow Requests</Text>
-                {requests.map((req: any) => (
-                  <View key={req.id} style={styles.requestItem}>
-                    <Image source={{ uri: req.avatar || req.profileImageUrl || 'https://via.placeholder.com/50' }} style={styles.requestAvatar} />
-                    <View style={styles.requestInfo}>
-                      <Text style={styles.requestName}>{req.username}</Text>
-                      <Text style={styles.requestSubtext}>{req.displayName || 'Requested to follow you'}</Text>
+            <TouchableOpacity 
+                style={styles.categoryCard} 
+                onPress={() => (navigation as any).navigate('NotificationSubPage', { type: 'followers', title: 'New Followers' })}
+                activeOpacity={0.9}
+            >
+                <View style={[styles.categoryIcon, { backgroundColor: '#2196F3' }]}>
+                    <Ionicons name="person" size={24} color="white" />
+                </View>
+                <Text style={styles.categoryLabel}>New Followers</Text>
+                {counts.follows > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{counts.follows}</Text></View>}
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} style={styles.chevron} />
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+                style={styles.categoryCard} 
+                onPress={() => (navigation as any).navigate('NotificationSubPage', { type: 'comments', title: 'Comments & Tags' })}
+                activeOpacity={0.9}
+            >
+                <View style={[styles.categoryIcon, { backgroundColor: '#00C853' }]}>
+                    <Ionicons name="chatbubble-ellipses" size={24} color="white" />
+                </View>
+                <Text style={styles.categoryLabel}>Comments & Tags</Text>
+                {counts.comments > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{counts.comments}</Text></View>}
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} style={styles.chevron} />
+            </TouchableOpacity>
+        </View>
+
+        <View style={styles.sectionHeader}>
+            <Text style={styles.sectionHeaderText}>System Notifications</Text>
+        </View>
+        
+        {/* Other / System notifications */}
+        <View>
+            {filteredNotifications.length > 0 ? (
+                filteredNotifications.map((item: any) => (
+                    <View key={item.id}>
+                        {renderNotification({ item })}
                     </View>
-                    <View style={styles.requestButtons}>
-                      <TouchableOpacity
-                        style={[styles.requestButton, styles.confirmButton]}
-                        onPress={() => acceptMutation.mutate(req.id)}
-                      >
-                        <Text style={styles.confirmText}>Confirm</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.requestButton, styles.deleteButton]}
-                        onPress={() => declineMutation.mutate(req.id)}
-                      >
-                        <Text style={styles.deleteText}>Delete</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-              </View>
+                ))
+            ) : (
+                <View style={styles.hubEmpty}>
+                    <Text style={styles.hubEmptyText}>No pending system notifications</Text>
+                </View>
             )}
-          </>
-        }
-        contentContainerStyle={styles.listContent}
-      />
+        </View>
+
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -230,6 +250,84 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.text,
   },
+  subPageTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  backButton: {
+    paddingRight: 8,
+  },
+  hubContent: {
+    flex: 1,
+  },
+  categoryGrid: {
+    padding: 16,
+    gap: 12,
+  },
+  categoryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  categoryIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  categoryLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text,
+    flex: 1,
+  },
+  chevron: {
+    marginLeft: 8,
+  },
+  badge: {
+    backgroundColor: colors.error,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    minWidth: 20,
+    alignItems: 'center',
+  },
+  badgeText: {
+    color: 'white',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  sectionHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  hubEmpty: {
+    padding: 32,
+    alignItems: 'center',
+  },
+  hubEmptyText: {
+    color: colors.textMuted,
+    fontSize: 14,
+  },
   listContent: {
     paddingTop: 8,
   },
@@ -246,19 +344,20 @@ const styles = StyleSheet.create({
   },
   avatarContainer: {
     position: 'relative',
+    marginRight: 12,
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
   iconBadge: {
     position: 'absolute',
     bottom: -2,
     right: -2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -266,7 +365,7 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    marginLeft: 12,
+    marginRight: 8,
   },
   text: {
     fontSize: 14,
@@ -291,6 +390,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
+    backgroundColor: colors.surface,
   },
   sectionTitle: {
     fontSize: 16,
@@ -348,34 +448,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 13,
   },
-  categoriesContainer: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-    backgroundColor: colors.background
-  },
-  categoryPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 8,
-    backgroundColor: colors.card
-  },
-  activeCategoryPill: {
-    backgroundColor: colors.text,
-    borderColor: colors.text
-  },
-  categoryText: {
-    fontSize: 14,
-    color: colors.text,
-    fontWeight: '500'
-  },
-  activeCategoryText: {
-    color: colors.inverseText,
-    fontWeight: '600'
-  },
   followBtnSmall: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
@@ -390,6 +462,17 @@ const styles = StyleSheet.create({
   postPreview: {
     width: 44,
     height: 44,
-    borderRadius: 6
+    borderRadius: 6,
+    backgroundColor: colors.surface
+  },
+  emptyState: {
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyStateText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: colors.textMuted,
   }
 });

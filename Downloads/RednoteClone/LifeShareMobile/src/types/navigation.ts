@@ -5,13 +5,14 @@ export type RootStackParamList = {
   Main: undefined;
   Login: undefined;
   Signup: undefined;
-  PostDetail: { post: Post; postsList?: Post[]; initialIndex?: number; headerTitle?: string };
+  PostDetail: { post?: Post; postId?: string; postsList?: Post[]; initialIndex?: number; headerTitle?: string };
   ProductDetail: { product: Product };
   Messages: undefined;
   Chat: { conversationId: string; user?: any };
   ChatOptions: { conversationId: string };
   NewMessage: undefined;
   Notifications: undefined;
+  NotificationSubPage: { type: 'likes' | 'followers' | 'comments'; title: string };
   EditProfile: undefined;
   Settings: undefined;
   Collections: undefined;

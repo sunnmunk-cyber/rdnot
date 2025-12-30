@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, Animated } from 'react-native';
-import { Music, Plus, Check, MapPin, Hash } from 'lucide-react-native';
+import { Music, Plus, Check, MapPin, Hash, ShoppingBag } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
 interface ReelInfoProps {
@@ -94,6 +94,16 @@ export const ReelInfo = ({ item, onFollow, onUserPress, onMusicPress, onLocation
                 </Animated.View>
             </View>
 
+            {/* Tagged Product */}
+            {item.taggedProduct && (
+                <TouchableOpacity style={styles.productChip} activeOpacity={0.8}>
+                    <ShoppingBag size={14} color="white" />
+                    <Text style={styles.productChipText} numberOfLines={1}>
+                        {item.taggedProduct.name} • ${item.taggedProduct.price}
+                    </Text>
+                </TouchableOpacity>
+            )}
+
             {/* Description with clickable hashtags */}
             {renderDescription()}
             
@@ -184,6 +194,24 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '600',
         marginLeft: 4,
+    },
+    productChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        alignSelf: 'flex-start',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 16,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.2)',
+    },
+    productChipText: {
+        color: 'white',
+        fontSize: 13,
+        fontWeight: '600',
+        marginLeft: 6,
     },
     description: {
         color: 'white',

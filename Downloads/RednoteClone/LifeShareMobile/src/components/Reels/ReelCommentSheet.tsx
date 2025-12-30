@@ -3,166 +3,280 @@ import {
     View,
     Text,
     StyleSheet,
-    TouchableOpacity,
-    TextInput,
+    Dimensions,
     FlatList,
     Image,
+    TouchableOpacity,
     Animated,
-    PanResponder,
-    Keyboard,
-    useWindowDimensions,
+    TextInput,
     KeyboardAvoidingView,
     Platform,
+    TouchableWithoutFeedback,
+    PanResponder,
     ScrollView,
-    Modal,
+    Keyboard,
+    LayoutChangeEvent,
+    useWindowDimensions
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../../theme/colors';
 import {
-    Heart,
-    Send,
-    ChevronDown,
-    ChevronUp,
-    MoreHorizontal,
-    X,
-    AtSign,
-    Smile,
-    Image as LucideImage,
-    Plus,
-    Keyboard as KeyboardIcon,
-    MapPin,
-    Hash,
-    Gift,
-    Bookmark,
-    Camera,
-    Copy,
-    Flag,
-    Trash2,
+    X, Heart, Send, Smile, AtSign, ImageIcon, Mic, Camera, FileText, MapPin, ShoppingBag,
+    Keyboard as KeyboardIcon, Plus, Image as LucideImage, Gift, Minimize2, Maximize2
 } from 'lucide-react-native';
-import { Comment, User } from '../../types';
+import { colors } from '../../theme/colors';
+import EmojiPicker from '../EmojiPicker';
+import GoodsPickerModal from '../GoodsPickerModal';
+import GiftPickerModal from '../GiftPickerModal';
+import MentionPickerModal from '../MentionPickerModal';
+import CameraModal from '../CameraModal';
+import LocationPickerModal from '../LocationPickerModal';
+import * as ImagePicker from 'expo-image-picker';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const MOCK_COMMENTS = [
+    { id: '1', user: 'alice_w', avatar: 'https://i.pravatar.cc/150?u=1', text: 'This is amazing! 🔥', time: '2m', likes: 24 },
+    { id: '2', user: 'bob_builder', avatar: 'https://i.pravatar.cc/150?u=2', text: 'Love the energy', time: '5m', likes: 12 },
+    { id: '3', user: 'charlie_d', avatar: 'https://i.pravatar.cc/150?u=3', text: 'Where is this?', time: '1h', likes: 5 },
+    { id: '4', user: 'diana_p', avatar: 'https://i.pravatar.cc/150?u=4', text: 'Song name??', time: '2h', likes: 8 },
+];
+
+const MOCK_GOODS = [
+    { id: 'g1', name: 'Summer Vibes Dress', price: '$29.99', image: 'https://picsum.photos/200' },
+    { id: 'g2', name: 'Vintage Camera', price: '$150.00', image: 'https://picsum.photos/201' },
+    { id: 'g3', name: 'Cool Sunglasses', price: '$15.00', image: 'https://picsum.photos/202' },
+];
+
+const MOCK_NOTES = [
+    { id: 'n1', title: 'My Bali Trip 🌴', date: '2 days ago' },
+    { id: 'n2', title: 'Best Pasta Recipe 🍝', date: '1 week ago' },
+];
+
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { postsApi } from '../../services/api';
+import { translateText } from '../../services/translationService';
+
+interface TaggedUser {
+    id: string;
+    username: string;
+    avatar?: string;
+}
 
 interface ReelCommentSheetProps {
     visible: boolean;
     onClose: () => void;
-    comments: Comment[];
-    onPostComment: (text: string, parentId?: string | null, mediaAttachment?: any) => void;
-    onLikeComment?: (commentId: string) => void;
-    onDeleteComment?: (commentId: string) => void;
-    onUserPress?: (userId: string) => void;
-    containerHeight?: number;
+    containerHeight: number;
+    reelId: string | null;
     initialFocus?: boolean;
+    // Instagram-style description header
     description?: string;
-    taggedUsers?: { id: string; username: string }[];
-    user?: User;
-    currentUserId?: string; // Add current user ID prop
+    taggedUsers?: TaggedUser[];
+    user?: {
+        id?: string;
+        username: string;
+        avatar: string;
+    };
+    onUserPress?: (userId: string) => void;
+    onHashtagPress?: (hashtag: string) => void;
+    playbackSpeed?: number;
+    onToggleSpeed?: () => void;
 }
 
-interface AttachedMedia {
-    type: 'location' | 'topic' | 'gift' | 'image';
-    value: string;
-    data?: any;
-}
-
-const QUICK_EMOJIS = ['😂', '🔥', '❤️', '😍', '👏', '😮', '😢', '🙏'];
-
-const ALL_EMOJIS = [
-    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😊',
-    '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '🥲', '😋',
-    '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐',
-    '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '😮', '🤯',
-    '😴', '🥱', '😌', '😔', '😪', '🤤', '😷', '🤒', '🤕', '🤢',
-    '🤮', '🥵', '🥶', '😱', '😨', '😰', '😥', '😢', '😭', '😤',
-    '😠', '😡', '🤬', '💀', '💩', '🤡', '👹', '👺', '👻', '👽',
-    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔',
-    '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '❣️', '💌',
-    '🔥', '⭐', '🌟', '✨', '⚡', '💥', '💫', '🎉', '🎊', '🎁',
-    '👍', '👎', '👊', '✊', '🤛', '🤜', '🤞', '✌️', '🤟', '🤘',
-    '👌', '🤌', '🤏', '👈', '👉', '👆', '👇', '☝️', '✋', '🤚',
-    '🖐️', '🖖', '👋', '🤙', '💪', '🦾', '🙏', '✍️', '🤳', '💅',
-];
-
-const SAMPLE_LOCATION_SUGGESTIONS = [
-    'Seoul, South Korea',
-    'Tokyo, Japan',
-    'New York, USA',
-    'London, UK',
-    'Paris, France',
-];
-
-const SAMPLE_TOPICS = [
-    { name: 'fashion', posts: '2.1M' },
-    { name: 'travel', posts: '5.3M' },
-    { name: 'food', posts: '8.7M' },
-    { name: 'photography', posts: '3.2M' },
-    { name: 'music', posts: '4.5M' },
-];
-
-export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
-    visible,
-    onClose,
-    comments = [],
-    onPostComment,
-    onLikeComment,
-    onDeleteComment,
-    onUserPress,
-    containerHeight,
-    initialFocus = false,
+export const ReelCommentSheet = ({ 
+    visible, 
+    onClose, 
+    containerHeight, 
+    reelId, 
+    initialFocus,
     description,
     taggedUsers,
     user,
-    currentUserId,
-}) => {
-    const insets = useSafeAreaInsets();
+    onUserPress,
+    onHashtagPress,
+    playbackSpeed = 1.0,
+    onToggleSpeed
+}: ReelCommentSheetProps) => {
+    const [comments, setComments] = useState<any[]>([]);
+    const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
     const [newComment, setNewComment] = useState('');
-    const [replyingTo, setReplyingTo] = useState<{ id: string; user: string } | null>(null);
-    const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
+    const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+    const [selectedComment, setSelectedComment] = useState<any | null>(null);
+    const [replyingTo, setReplyingTo] = useState<any | null>(null);
+    const [showFullDescription, setShowFullDescription] = useState(false);
+    const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
+
+    const QUICK_EMOJIS = ['❤️', '🙌', '🔥', '😂', '😍', '✨', '👏', '💯'];
+
+    const queryClient = useQueryClient();
+    const insets = useSafeAreaInsets();
+    
+    // Parse description for @mentions and #hashtags
+    const renderDescription = (text: string) => {
+        if (!text) return null;
+        
+        const parts = text.split(/(@\w+|#\w+)/g);
+        return parts.map((part, index) => {
+            if (part.startsWith('@')) {
+                return (
+                    <Text 
+                        key={index} 
+                        style={styles.mentionText}
+                        onPress={() => {
+                            const username = part.slice(1);
+                            onUserPress?.(username);
+                        }}
+                    >
+                        {part}
+                    </Text>
+                );
+            } else if (part.startsWith('#')) {
+                return (
+                    <Text 
+                        key={index} 
+                        style={styles.hashtagText}
+                        onPress={() => {
+                            const hashtag = part.slice(1);
+                            onHashtagPress?.(hashtag);
+                        }}
+                    >
+                        {part}
+                    </Text>
+                );
+            }
+            return <Text key={index} style={styles.descriptionText}>{part}</Text>;
+        });
+    };
+
+    const { data: serverComments, isLoading: isLoadingComments } = useQuery({
+        queryKey: ['comments', reelId],
+        queryFn: () => postsApi.getComments(reelId!),
+        enabled: !!reelId && visible,
+    });
+
+    const createCommentMutation = useMutation({
+        mutationFn: (content: string) => postsApi.addComment(reelId!, content) as Promise<any>,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['comments', reelId] });
+            setNewComment('');
+        },
+    });
+
+    useEffect(() => {
+        if (serverComments && Array.isArray(serverComments)) { // Ensure it's an array
+            // Map backend comments to UI structure
+            // Assuming backend returns: { id, content, author: { username, avatar }, createdAt, likesCount }
+            // Adjust based on actual API response type checking if possible, or defaulting
+            const mapped = serverComments.map((c: any) => ({
+                id: c.id,
+                user: c.author?.username || 'user',
+                avatar: c.author?.avatar || 'https://via.placeholder.com/50',
+                text: c.content,
+                time: c.createdAt ? new Date(c.createdAt).toLocaleDateString() : 'Just now', 
+                likes: c.likesCount || 0,
+                isLiked: false,
+                isTranslated: false,
+                translatedText: 'This is a mock translation of the comment.',
+                replies: c.replies?.map((r: any) => ({
+                    id: r.id,
+                    user: r.author?.username || 'user',
+                    avatar: r.author?.avatar || 'https://via.placeholder.com/50',
+                    text: r.content,
+                    time: 'Just now',
+                    likes: 0,
+                    isLiked: false,
+                    isTranslated: false,
+                    translatedText: 'This is a mock translation of the reply.'
+                })) || []
+            }));
+            setComments(mapped);
+        } else if (visible) {
+            // Initial mock data for testing translation and replies
+            setComments([
+                {
+                    id: 'test-1',
+                    user: 'rahul_99',
+                    avatar: 'https://i.pravatar.cc/150?u=rahul',
+                    text: 'Bhai kya video hai! Mast vibe hai.',
+                    time: '2m',
+                    likes: 124,
+                    isLiked: false,
+                    replies: [
+                        {
+                            id: 'test-1-r1',
+                            user: 'sneha_v',
+                            avatar: 'https://i.pravatar.cc/150?u=sneha',
+                            text: 'Sahi baat hai yaar!',
+                            time: '1m',
+                            likes: 12,
+                            isLiked: false
+                        }
+                    ]
+                },
+                {
+                    id: 'test-2',
+                    user: 'traveler_vlog',
+                    avatar: 'https://i.pravatar.cc/150?u=travel',
+                    text: 'Where is this location? Bohot acha lag raha hai.',
+                    time: '1h',
+                    likes: 45,
+                    isLiked: false,
+                    replies: []
+                }
+            ]);
+        }
+    }, [serverComments, visible]);
+
+    // UI State
+
+    // UI State
     const [inputFocused, setInputFocused] = useState(false);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showPlusMenu, setShowPlusMenu] = useState(false);
-    const [attachedMedia, setAttachedMedia] = useState<AttachedMedia | null>(null);
-    
-    // Plus menu sub-views
-    const [showLocationSearch, setShowLocationSearch] = useState(false);
-    const [showTopicSearch, setShowTopicSearch] = useState(false);
-    const [locationQuery, setLocationQuery] = useState('');
-    const [topicQuery, setTopicQuery] = useState('');
-
-    // Description expanded state
-    const [showFullDescription, setShowFullDescription] = useState(false);
-
-    // Modal states
-    const [showCameraModal, setShowCameraModal] = useState(false);
-    const [showGiftModal, setShowGiftModal] = useState(false);
-    const [showCommentOptions, setShowCommentOptions] = useState<string | null>(null);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
-    
-    const sheetHeight = useRef(new Animated.Value(0)).current;
-    const inputRef = useRef<TextInput>(null);
-    const skipBlurCheck = useRef(false);
     const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+    // Attachments
+    const [attachedMedia, setAttachedMedia] = useState<any>(null);
+    const [showGoodsPickerModal, setShowGoodsPickerModal] = useState(false);
+    const [showGiftPickerModal, setShowGiftPickerModal] = useState(false);
+    const [showMentionPickerModal, setShowMentionPickerModal] = useState(false);
+    const [showCameraModal, setShowCameraModal] = useState(false);
+    const [showLocationModal, setShowLocationModal] = useState(false);
+    const [pickerType, setPickerType] = useState<string | null>(null);
+
+    // Refs
+    const inputRef = useRef<TextInput>(null);
+    const sheetHeight = useRef(new Animated.Value(0)).current;
+    const lastHeight = useRef(0);
+    const skipBlurCheck = useRef(false);
 
     const { height: windowHeight } = useWindowDimensions();
     const activeHeight = containerHeight || windowHeight;
     const TARGET_HEIGHT = activeHeight * 0.60;
-    const VIDEO_TOP_AREA = activeHeight * 0.40; // 40% for video
+    const EXPANDED_HEIGHT = activeHeight * 0.95;
 
-    const [keyboardHeight, setKeyboardHeight] = useState(0);
+    // Interpolate header padding based on sheet height to avoid status bar overlap
+    const headerPaddingTop = sheetHeight.interpolate({
+        inputRange: [TARGET_HEIGHT, EXPANDED_HEIGHT],
+        outputRange: [20, Math.max(insets.top + 10, 30)],
+        extrapolate: 'clamp'
+    });
 
-    // Track keyboard visibility and height
+    // Interpolate title opacity/scale slightly if needed, but centering is main goal
+    const headerBorderOpacity = sheetHeight.interpolate({
+        inputRange: [activeHeight * 0.85, EXPANDED_HEIGHT],
+        outputRange: [0, 1],
+        extrapolate: 'clamp'
+    });
+
+    // Track keyboard visibility
     useEffect(() => {
         const keyboardWillShow = Keyboard.addListener(
             Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-            (e) => {
-                setIsKeyboardVisible(true);
-                setKeyboardHeight(e.endCoordinates.height);
-            }
+            () => setIsKeyboardVisible(true)
         );
         const keyboardWillHide = Keyboard.addListener(
             Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-            () => {
-                setIsKeyboardVisible(false);
-                setKeyboardHeight(0);
-            }
+            () => setIsKeyboardVisible(false)
         );
 
         return () => {
@@ -204,540 +318,487 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
             tension: 65,
             friction: 11
         }).start();
-    }, [inputFocused, showEmojiPicker, showPlusMenu]);
+    }, [showEmojiPicker, showPlusMenu, inputFocused, visible, activeHeight]);
+
 
     const panResponder = useRef(
         PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
-            onMoveShouldSetPanResponder: (_, gestureState) => {
-                return Math.abs(gestureState.dy) > 5;
+            onStartShouldSetPanResponder: () => false,
+            onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 10,
+            onPanResponderGrant: () => {
+                lastHeight.current = (sheetHeight as any)._value;
             },
             onPanResponderMove: (_, gestureState) => {
-                if (gestureState.dy > 0) {
-                    // Only allow dragging down
-                    const newHeight = TARGET_HEIGHT - gestureState.dy;
-                    if (newHeight > 0) {
-                        sheetHeight.setValue(newHeight);
-                    }
-                }
+                // dy is negative when scrolling up (increasing height)
+                let newHeight = lastHeight.current - gestureState.dy;
+
+                // Limit height - don't let it go beyond expanded height or below 30%
+                if (newHeight > EXPANDED_HEIGHT) newHeight = EXPANDED_HEIGHT;
+                if (newHeight < activeHeight * 0.3) newHeight = activeHeight * 0.3;
+
+                sheetHeight.setValue(newHeight);
             },
             onPanResponderRelease: (_, gestureState) => {
-                if (gestureState.dy > 100 || gestureState.vy > 0.5) {
-                    // Close the sheet
-                    Animated.timing(sheetHeight, {
-                        toValue: 0,
-                        duration: 200,
-                        useNativeDriver: false,
-                    }).start(() => {
-                        onClose();
-                    });
-                } else {
-                    // Snap back to target height
+                const currentHeight = (sheetHeight as any)._value;
+                const velocity = gestureState.vy;
+
+                // If moving fast upwards
+                if (velocity < -0.5) {
                     Animated.spring(sheetHeight, {
-                        toValue: TARGET_HEIGHT,
+                        toValue: EXPANDED_HEIGHT,
                         useNativeDriver: false,
                         tension: 65,
                         friction: 11
                     }).start();
+                } 
+                // If moving fast downwards
+                else if (velocity > 0.5) {
+                    if (currentHeight < TARGET_HEIGHT + 50) {
+                        onClose();
+                    } else {
+                        Animated.spring(sheetHeight, {
+                            toValue: TARGET_HEIGHT,
+                            useNativeDriver: false,
+                            tension: 65,
+                            friction: 11
+                        }).start();
+                    }
                 }
-            },
+                // Snap based on position if moving slowly
+                else {
+                    if (currentHeight > (TARGET_HEIGHT + EXPANDED_HEIGHT) / 2) {
+                        Animated.spring(sheetHeight, {
+                            toValue: EXPANDED_HEIGHT,
+                            useNativeDriver: false,
+                            tension: 65,
+                            friction: 11
+                        }).start();
+                    } else if (currentHeight > activeHeight * 0.45) {
+                        Animated.spring(sheetHeight, {
+                            toValue: TARGET_HEIGHT,
+                            useNativeDriver: false,
+                            tension: 65,
+                            friction: 11
+                        }).start();
+                    } else {
+                        onClose();
+                    }
+                }
+            }
         })
     ).current;
 
+    const toggleTranslate = async (commentId: string) => {
+        // Find the comment in the nested structure
+        const findComment = (list: any[]): any | null => {
+            for (const c of list) {
+                if (c.id === commentId) return c;
+                if (c.replies) {
+                    const found = findComment(c.replies);
+                    if (found) return found;
+                }
+            }
+            return null;
+        };
+
+        const target = findComment(comments);
+        if (!target) return;
+
+        // If already translated, just toggle back
+        if (target.isTranslated) {
+            updateComment(commentId, { isTranslated: false });
+            return;
+        }
+
+        // Set loading
+        setTranslatingIds(prev => ({ ...prev, [commentId]: true }));
+
+        try {
+            const translated = await translateText(target.text);
+            updateComment(commentId, { 
+                isTranslated: true, 
+                translatedText: translated 
+            });
+        } catch (error) {
+            console.error('Translation failed:', error);
+        } finally {
+            setTranslatingIds(prev => ({ ...prev, [commentId]: false }));
+        }
+    };
+
+    const updateComment = (commentId: string, updates: Partial<any>) => {
+        const updateNested = (list: any[]): any[] => {
+            return list.map(c => {
+                if (c.id === commentId) {
+                    return { ...c, ...updates };
+                }
+                if (c.replies && c.replies.length > 0) {
+                    return { ...c, replies: updateNested(c.replies) };
+                }
+                return c;
+            });
+        };
+        setComments(prev => updateNested(prev));
+    };
+
     const handlePostComment = () => {
-        if (newComment.trim() || attachedMedia) {
-            onPostComment(newComment.trim(), replyingTo?.id || null, attachedMedia);
-            setNewComment('');
-            setReplyingTo(null);
-            setAttachedMedia(null);
-            setShowEmojiPicker(false);
-            setShowPlusMenu(false);
-            Keyboard.dismiss();
-        }
-    };
+        if (newComment.trim().length === 0 && !attachedMedia) return;
 
-    const handleReply = (comment: Comment) => {
-        setReplyingTo({ id: comment.id, user: comment.user.username });
-        setInputFocused(true);
-        inputRef.current?.focus();
-    };
-
-    const toggleReplies = (commentId: string) => {
-        const newExpanded = new Set(expandedComments);
-        if (newExpanded.has(commentId)) {
-            newExpanded.delete(commentId);
+        if (editingCommentId) {
+            // Edit logic
+            setComments(prev => prev.map(c =>
+                c.id === editingCommentId
+                    ? { ...c, text: newComment }
+                    : c
+            ));
+            setEditingCommentId(null);
         } else {
-            newExpanded.add(commentId);
+            // Optimistic update
+            const newCommentObj = {
+                id: Date.now().toString(),
+                user: 'You',
+                avatar: 'https://via.placeholder.com/50',
+                text: newComment,
+                time: 'Just now',
+                likes: 0,
+                isLiked: false,
+                isTranslated: false,
+                translatedText: `Translated: ${newComment}`,
+                replies: [],
+                replyingTo: replyingTo?.user
+            };
+
+            if (replyingTo) {
+                // If it's a reply, add it to the parent's replies array
+                setComments(prev => prev.map(c => {
+                    if (c.id === replyingTo.id) {
+                        return {
+                            ...c,
+                            replies: [...(c.replies || []), newCommentObj]
+                        };
+                    }
+                    return c;
+                }));
+                // Auto-expand replies when replying
+                setExpandedReplies(prev => ({ ...prev, [replyingTo.id]: true }));
+            } else {
+                setComments([newCommentObj, ...comments]);
+            }
+
+            // Backend Mutation
+            if (reelId) {
+                createCommentMutation.mutate(newComment);
+            }
         }
-        setExpandedComments(newExpanded);
+
+        setNewComment('');
+        setAttachedMedia(null);
+        setReplyingTo(null);
+        setInputFocused(false);
+        setShowPlusMenu(false);
+        setShowEmojiPicker(false);
+        Keyboard.dismiss();
     };
 
+    const handleReply = (comment: any) => {
+        setReplyingTo(comment);
+        setInputFocused(true);
+        setTimeout(() => inputRef.current?.focus(), 100);
+    };
+
+    const toggleLike = (commentId: string) => {
+        const updateNested = (list: any[]): any[] => {
+            return list.map(c => {
+                if (c.id === commentId) {
+                    const isNowLiked = !c.isLiked;
+                    return {
+                        ...c,
+                        isLiked: isNowLiked,
+                        likes: isNowLiked ? c.likes + 1 : c.likes - 1
+                    };
+                }
+                if (c.replies && c.replies.length > 0) {
+                    return { ...c, replies: updateNested(c.replies) };
+                }
+                return c;
+            });
+        };
+        setComments(prev => updateNested(prev));
+    };
+
+    const pickImage = async () => {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+            alert('Sorry, we need camera roll permissions to make this work!');
+            return;
+        }
+
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 1,
+        });
+
+        if (!result.canceled) {
+            setAttachedMedia({ type: 'image', value: result.assets[0].uri });
+            setInputFocused(true);
+        }
+    };
+
+    const handleMentionSelect = (user: { username: string }) => {
+        setNewComment(prev => {
+            const lastAtIndex = prev.lastIndexOf('@');
+            if (lastAtIndex !== -1) {
+                return prev.substring(0, lastAtIndex) + '@' + user.username + ' ';
+            }
+            return prev + '@' + user.username + ' ';
+        });
+        setShowMentionPickerModal(false);
+        setTimeout(() => inputRef.current?.focus(), 100);
+    };
+
+    // Handle emoji button press - dismiss keyboard first, then show picker
     const handleEmojiPress = () => {
         skipBlurCheck.current = true;
-        Keyboard.dismiss();
-        setTimeout(() => {
+        
+        if (showEmojiPicker) {
+            // Already showing emoji picker, hide it and show keyboard
+            setShowEmojiPicker(false);
+            setTimeout(() => inputRef.current?.focus(), 100);
+        } else {
+            // Dismiss keyboard first, then show emoji picker after keyboard is hidden
+            Keyboard.dismiss();
             setShowPlusMenu(false);
-            setShowEmojiPicker(true);
-            skipBlurCheck.current = false;
-        }, 100);
+            // Wait for keyboard to dismiss before showing emoji picker
+            setTimeout(() => {
+                setShowEmojiPicker(true);
+            }, Platform.OS === 'ios' ? 100 : 150);
+        }
     };
 
+    // Handle plus menu press - dismiss keyboard first, then show menu
     const handlePlusMenuPress = () => {
         skipBlurCheck.current = true;
-        Keyboard.dismiss();
-        setTimeout(() => {
-            setShowEmojiPicker(false);
-            setShowLocationSearch(false);
-            setShowTopicSearch(false);
-            setShowPlusMenu(!showPlusMenu);
-            skipBlurCheck.current = false;
-        }, 100);
-    };
-
-    const handleLocationSelect = (location: string) => {
-        setAttachedMedia({ type: 'location', value: location });
-        setShowLocationSearch(false);
-        setShowPlusMenu(false);
-        inputRef.current?.focus();
-    };
-
-    const handleTopicSelect = (topic: string) => {
-        setAttachedMedia({ type: 'topic', value: `#${topic}` });
-        setShowTopicSearch(false);
-        setShowPlusMenu(false);
-        inputRef.current?.focus();
-    };
-
-    const handleCommentLongPress = (commentId: string) => {
-        setShowCommentOptions(commentId);
-    };
-
-    const handleCopyComment = (text: string) => {
-        // In a real app, use Clipboard.setString(text)
-        console.log('Copy:', text);
-        setShowCommentOptions(null);
-    };
-
-    const handleReportComment = (commentId: string) => {
-        console.log('Report comment:', commentId);
-        setShowCommentOptions(null);
-        // Show report confirmation or navigate to report screen
-    };
-
-    const handleDeleteComment = (commentId: string) => {
-        setShowCommentOptions(null);
-        setShowDeleteConfirm(commentId);
-    };
-
-    const confirmDeleteComment = (commentId: string) => {
-        onDeleteComment?.(commentId);
-        setShowDeleteConfirm(null);
-    };
-
-    // Render functions for Plus Menu sub-views
-    const renderLocationSearch = () => (
-        <View style={styles.subMenuContainer}>
-            <View style={styles.subMenuHeader}>
-                <TouchableOpacity onPress={() => setShowLocationSearch(false)}>
-                    <ChevronDown size={24} color="white" />
-                </TouchableOpacity>
-                <Text style={styles.subMenuTitle}>Add Location</Text>
-                <View style={{ width: 24 }} />
-            </View>
-            <View style={styles.searchInputContainer}>
-                <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search location..."
-                    placeholderTextColor="#888"
-                    value={locationQuery}
-                    onChangeText={setLocationQuery}
-                    autoFocus
-                />
-            </View>
-            <ScrollView style={styles.suggestionsList}>
-                {SAMPLE_LOCATION_SUGGESTIONS
-                    .filter(loc => loc.toLowerCase().includes(locationQuery.toLowerCase()))
-                    .map((location, index) => (
-                        <TouchableOpacity
-                            key={index}
-                            style={styles.suggestionItem}
-                            onPress={() => handleLocationSelect(location)}
-                        >
-                            <MapPin size={20} color="#888" />
-                            <Text style={styles.suggestionText}>{location}</Text>
-                        </TouchableOpacity>
-                    ))}
-            </ScrollView>
-        </View>
-    );
-
-    const renderTopicSearch = () => (
-        <View style={styles.subMenuContainer}>
-            <View style={styles.subMenuHeader}>
-                <TouchableOpacity onPress={() => setShowTopicSearch(false)}>
-                    <ChevronDown size={24} color="white" />
-                </TouchableOpacity>
-                <Text style={styles.subMenuTitle}>Add Topic</Text>
-                <View style={{ width: 24 }} />
-            </View>
-            <View style={styles.searchInputContainer}>
-                <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search topics..."
-                    placeholderTextColor="#888"
-                    value={topicQuery}
-                    onChangeText={setTopicQuery}
-                    autoFocus
-                />
-            </View>
-            <ScrollView style={styles.suggestionsList}>
-                {SAMPLE_TOPICS
-                    .filter(topic => topic.name.toLowerCase().includes(topicQuery.toLowerCase()))
-                    .map((topic, index) => (
-                        <TouchableOpacity
-                            key={index}
-                            style={styles.suggestionItem}
-                            onPress={() => handleTopicSelect(topic.name)}
-                        >
-                            <Hash size={20} color="#888" />
-                            <View style={styles.topicInfo}>
-                                <Text style={styles.suggestionText}>#{topic.name}</Text>
-                                <Text style={styles.topicPosts}>{topic.posts} posts</Text>
-                            </View>
-                        </TouchableOpacity>
-                    ))}
-            </ScrollView>
-        </View>
-    );
-
-    const renderPlusMenu = () => {
-        if (showLocationSearch) return renderLocationSearch();
-        if (showTopicSearch) return renderTopicSearch();
-
-        return (
-            <View style={[styles.plusMenuContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-                <TouchableOpacity style={styles.plusMenuItem} onPress={() => { setShowCameraModal(true); }}>
-                    <View style={styles.plusMenuIconContainer}>
-                        <Camera size={28} color="white" />
-                    </View>
-                    <Text style={styles.plusMenuText}>Camera</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowLocationSearch(true)}>
-                    <View style={styles.plusMenuIconContainer}>
-                        <MapPin size={28} color="white" />
-                    </View>
-                    <Text style={styles.plusMenuText}>Location</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowTopicSearch(true)}>
-                    <View style={styles.plusMenuIconContainer}>
-                        <Hash size={28} color="white" />
-                    </View>
-                    <Text style={styles.plusMenuText}>Topic</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity style={styles.plusMenuItem} onPress={() => { setShowGiftModal(true); }}>
-                    <View style={styles.plusMenuIconContainer}>
-                        <Gift size={28} color="white" />
-                    </View>
-                    <Text style={styles.plusMenuText}>Gift</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity style={styles.plusMenuItem}>
-                    <View style={styles.plusMenuIconContainer}>
-                        <Bookmark size={28} color="white" />
-                    </View>
-                    <Text style={styles.plusMenuText}>Collect</Text>
-                </TouchableOpacity>
-            </View>
-        );
-    };
-
-    // Render description with clickable hashtags
-    const renderDescription = (text: string) => {
-        const parts = text.split(/(#\w+)/g);
-        return parts.map((part, index) => {
-            if (part.startsWith('#')) {
-                return (
-                    <Text key={index} style={styles.hashtag}>
-                        {part}
-                    </Text>
-                );
-            }
-            return <Text key={index}>{part}</Text>;
-        });
-    };
-
-    // FIXED: Render single comment using current styles
-    const renderCommentItem = (comment: Comment, isReply = false) => {
-        const hasReplies = comment.replies && comment.replies.length > 0;
-        const isExpanded = expandedComments.has(comment.id);
-        const isOwnComment = currentUserId && comment.user?.id === currentUserId;
         
-        return (
-            <View key={comment.id}>
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    onLongPress={() => handleCommentLongPress(comment.id)}
-                    delayLongPress={500}
-                >
-                    <View style={[styles.commentItem, isReply && styles.replyItem]}>
-                        <TouchableOpacity
-                            onPress={() => onUserPress?.(comment.user?.id || comment.user?.username || '')}
-                            activeOpacity={0.7}
-                        >
-                            <Image source={{ uri: comment.user?.avatar }} style={styles.avatar} />
-                        </TouchableOpacity>
-                        <View style={styles.commentContent}>
-                            <TouchableOpacity
-                                onPress={() => onUserPress?.(comment.user?.id || comment.user?.username || '')}
-                                activeOpacity={0.7}
-                            >
-                                <Text style={styles.username}>{comment.user?.username}</Text>
-                            </TouchableOpacity>
-                            <Text style={styles.commentText}>{comment.text}</Text>
-                            <View style={styles.commentActions}>
-                                <Text style={styles.timestamp}>{comment.timestamp}</Text>
-                                <TouchableOpacity onPress={() => onLikeComment?.(comment.id)} style={styles.actionButton}>
-                                    <Heart 
-                                        size={14} 
-                                        color={comment.isLiked ? colors.error : '#888'} 
-                                        fill={comment.isLiked ? colors.error : 'transparent'}
-                                    />
-                                    <Text style={[styles.actionText, comment.isLiked && { color: colors.error }]}>
-                                        {comment.likes || 0}
-                                    </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity onPress={() => handleReply(comment)} style={styles.actionButton}>
-                                    <Text style={styles.replyButton}>Reply</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </View>
-                        <TouchableOpacity 
-                            style={styles.moreButton}
-                            onPress={() => handleCommentLongPress(comment.id)}
-                        >
-                            <MoreHorizontal size={16} color="#888" />
-                        </TouchableOpacity>
-                    </View>
-                </TouchableOpacity>
-
-                {/* Replies */}
-                {hasReplies && !isReply && (
-                    <View style={styles.repliesContainer}>
-                        <TouchableOpacity
-                            style={styles.viewRepliesButton}
-                            onPress={() => toggleReplies(comment.id)}
-                        >
-                            <View style={styles.repliesLine} />
-                            {isExpanded ? (
-                                <ChevronUp size={14} color="#888" style={{ marginHorizontal: 8 }} />
-                            ) : (
-                                <ChevronDown size={14} color="#888" style={{ marginHorizontal: 8 }} />
-                            )}
-                            <Text style={styles.viewRepliesText}>
-                                {isExpanded ? 'Hide replies' : `View ${comment.replies?.length} replies`}
-                            </Text>
-                        </TouchableOpacity>
-                        {isExpanded && comment.replies?.map((reply) => renderCommentItem(reply, true))}
-                    </View>
-                )}
-
-                {/* Comment Options Modal */}
-                {showCommentOptions === comment.id && (
-                    <Modal
-                        transparent
-                        visible={true}
-                        animationType="fade"
-                        onRequestClose={() => setShowCommentOptions(null)}
-                    >
-                        <TouchableOpacity 
-                            style={styles.modalOverlay}
-                            activeOpacity={1}
-                            onPress={() => setShowCommentOptions(null)}
-                        >
-                            <View style={styles.optionsModal}>
-                                <TouchableOpacity 
-                                    style={styles.optionItem}
-                                    onPress={() => handleCopyComment(comment.text)}
-                                >
-                                    <Copy size={20} color="white" />
-                                    <Text style={styles.optionText}>Copy</Text>
-                                </TouchableOpacity>
-                                
-                                {isOwnComment ? (
-                                    <TouchableOpacity 
-                                        style={[styles.optionItem, styles.deleteOption]}
-                                        onPress={() => handleDeleteComment(comment.id)}
-                                    >
-                                        <Trash2 size={20} color={colors.error} />
-                                        <Text style={[styles.optionText, { color: colors.error }]}>Delete</Text>
-                                    </TouchableOpacity>
-                                ) : (
-                                    <TouchableOpacity 
-                                        style={styles.optionItem}
-                                        onPress={() => handleReportComment(comment.id)}
-                                    >
-                                        <Flag size={20} color="white" />
-                                        <Text style={styles.optionText}>Report</Text>
-                                    </TouchableOpacity>
-                                )}
-                                
-                                <TouchableOpacity 
-                                    style={[styles.optionItem, styles.cancelOption]}
-                                    onPress={() => setShowCommentOptions(null)}
-                                >
-                                    <Text style={styles.cancelText}>Cancel</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </TouchableOpacity>
-                    </Modal>
-                )}
-
-                {/* Delete Confirmation Modal */}
-                {showDeleteConfirm === comment.id && (
-                    <Modal
-                        transparent
-                        visible={true}
-                        animationType="fade"
-                        onRequestClose={() => setShowDeleteConfirm(null)}
-                    >
-                        <TouchableOpacity 
-                            style={styles.modalOverlay}
-                            activeOpacity={1}
-                            onPress={() => setShowDeleteConfirm(null)}
-                        >
-                            <View style={styles.confirmModal}>
-                                <Text style={styles.confirmTitle}>Delete Comment?</Text>
-                                <Text style={styles.confirmMessage}>
-                                    This action cannot be undone.
-                                </Text>
-                                <View style={styles.confirmButtons}>
-                                    <TouchableOpacity 
-                                        style={styles.confirmCancel}
-                                        onPress={() => setShowDeleteConfirm(null)}
-                                    >
-                                        <Text style={styles.confirmCancelText}>Cancel</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity 
-                                        style={styles.confirmDelete}
-                                        onPress={() => confirmDeleteComment(comment.id)}
-                                    >
-                                        <Text style={styles.confirmDeleteText}>Delete</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-                    </Modal>
-                )}
-            </View>
-        );
+        if (showPlusMenu) {
+            // Already showing plus menu, hide it and show keyboard
+            setShowPlusMenu(false);
+            setTimeout(() => inputRef.current?.focus(), 100);
+        } else {
+            // Dismiss keyboard first, then show plus menu
+            Keyboard.dismiss();
+            setShowEmojiPicker(false);
+            setTimeout(() => {
+                setShowPlusMenu(true);
+            }, Platform.OS === 'ios' ? 100 : 150);
+        }
     };
 
-    if (!visible) return null;
+    const renderCommentItem = (item: any, isReply = false) => (
+        <View key={item.id} style={[
+            styles.commentItem,
+            isReply && styles.replyItem,
+            editingCommentId === item.id && { backgroundColor: 'rgba(255,43,85,0.1)' }
+        ]}>
+            {/* Thread Line for Replies */}
+            {isReply && <View style={styles.threadLine} />}
+            
+            <Image source={{ uri: item.avatar }} style={isReply ? styles.replyAvatar : styles.commentAvatar} />
+            <View style={styles.commentContent}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.commentUser}>{item.user}</Text>
+                    <Text style={styles.commentTime}>
+                        {item.time}
+                        {item.isTranslated && <Text style={styles.translatedTag}> (Translated)</Text>}
+                    </Text>
+                </View>
+                
+                {item.replyingTo && !isReply && (
+                    <Text style={styles.replyingToIndicator}>
+                        Replying to <Text style={{ color: colors.primary }}>@{item.replyingTo}</Text>
+                    </Text>
+                )}
 
-    // Calculate the top position - move sheet UP when keyboard is open
-    const sheetTop = keyboardHeight > 0 
-        ? Math.max(0, VIDEO_TOP_AREA - keyboardHeight) 
-        : VIDEO_TOP_AREA;
-
-    return (
-        <>
-                <Animated.View
-                    style={[
-                        styles.commentSheet, 
-                        { 
-                            height: TARGET_HEIGHT,
-                            top: sheetTop,
-                            maxHeight: activeHeight * 0.60,
-                        }
-                    ]}
-                    {...panResponder.panHandlers}
-                >
-                {/* Drag Handle */}
-                <View style={styles.dragHandle} />
-
-                {/* Header */}
-                <View style={styles.commentsHeader}>
-                    <Text style={styles.commentsTitle}>{comments.length} Comments</Text>
-                    <TouchableOpacity onPress={onClose}>
-                        <X size={24} color="white" />
+                <Text style={styles.commentText}>
+                    {item.isTranslated ? item.translatedText : item.text}
+                </Text>
+                
+                <View style={styles.commentActions}>
+                    <TouchableOpacity onPress={() => handleReply(item)}>
+                        <Text style={styles.actionText}>Reply</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                        onPress={() => toggleTranslate(item.id)}
+                        disabled={translatingIds[item.id]}
+                    >
+                        <Text style={[styles.actionText, translatingIds[item.id] && { opacity: 0.5 }]}>
+                            {translatingIds[item.id] ? 'Translating...' : (item.isTranslated ? 'See Original' : 'Translate')}
+                        </Text>
                     </TouchableOpacity>
                 </View>
 
-                {/* Instagram-style Description Header */}
-                {(description || (taggedUsers && taggedUsers.length > 0)) && (
-                    <View style={styles.descriptionHeader}>
-                        {/* User Info Row */}
-                        {user && (
+                {/* Nested Replies Rendering */}
+                {!isReply && item.replies && item.replies.length > 0 && (
+                    <View style={styles.repliesContainer}>
+                        {!expandedReplies[item.id] ? (
                             <TouchableOpacity 
-                                style={styles.descriptionUserRow}
-                                onPress={() => onUserPress?.(user.id || user.username)}
-                                activeOpacity={0.7}
+                                style={styles.viewRepliesButton}
+                                onPress={() => setExpandedReplies(prev => ({ ...prev, [item.id]: true }))}
                             >
-                                <Image 
-                                    source={{ uri: user.avatar }} 
-                                    style={styles.descriptionAvatar} 
-                                />
-                                <Text style={styles.descriptionUsername}>{user.username}</Text>
-                            </TouchableOpacity>
-                        )}
-                        
-                        {/* Description Text */}
-                        {description && (
-                            <TouchableOpacity 
-                                onPress={() => setShowFullDescription(!showFullDescription)}
-                                activeOpacity={0.8}
-                            >
-                                <Text 
-                                    style={styles.descriptionContainer}
-                                    numberOfLines={showFullDescription ? undefined : 2}
-                                >
-                                    {renderDescription(description)}
+                                <View style={styles.viewRepliesLine} />
+                                <Text style={styles.viewRepliesText}>
+                                    View {item.replies.length} {item.replies.length === 1 ? 'reply' : 'replies'}
                                 </Text>
-                                {description.length > 100 && (
-                                    <Text style={styles.seeMoreText}>
-                                        {showFullDescription ? 'See less' : 'See more'}
-                                    </Text>
-                                )}
                             </TouchableOpacity>
-                        )}
-
-                        {/* Tagged Users */}
-                        {taggedUsers && taggedUsers.length > 0 && (
-                            <View style={styles.taggedUsersContainer}>
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                                    {taggedUsers.map((taggedUser, index) => (
-                                        <TouchableOpacity
-                                            key={taggedUser.id || index}
-                                            style={styles.taggedUserChip}
-                                            onPress={() => onUserPress?.(taggedUser.id)}
-                                            activeOpacity={0.7}
-                                        >
-                                            <Text style={styles.taggedUserText}>@{taggedUser.username}</Text>
-                                        </TouchableOpacity>
-                                    ))}
-                                </ScrollView>
+                        ) : (
+                            <View>
+                                {item.replies.map((reply: any) => renderCommentItem(reply, true))}
+                                <TouchableOpacity 
+                                    style={styles.hideRepliesButton}
+                                    onPress={() => setExpandedReplies(prev => ({ ...prev, [item.id]: false }))}
+                                >
+                                    <View style={styles.viewRepliesLine} />
+                                    <Text style={styles.viewRepliesText}>Hide replies</Text>
+                                </TouchableOpacity>
                             </View>
                         )}
                     </View>
                 )}
-
-                {/* Comments List */}
-                <FlatList
-                    data={comments}
-                    keyExtractor={item => item.id}
-                    showsVerticalScrollIndicator={false}
-                    style={{ flex: 1 }}
-                    contentContainerStyle={{ paddingBottom: 16 }}
-                    keyboardShouldPersistTaps="always"
-                    keyboardDismissMode="interactive"
-                    renderItem={({ item }) => renderCommentItem(item)}
+            </View>
+            <TouchableOpacity 
+                style={styles.commentLike}
+                onPress={() => toggleLike(item.id)}
+            >
+                <Heart 
+                    size={isReply ? 12 : 14} 
+                    color={item.isLiked ? colors.primary : colors.textMuted} 
+                    fill={item.isLiked ? colors.primary : 'transparent'}
                 />
+                <Text style={[
+                    styles.commentLikeCount,
+                    item.isLiked && { color: colors.primary }
+                ]}>
+                    {item.likes}
+                </Text>
+            </TouchableOpacity>
+        </View>
+    );
 
-                <View>
-                
+    if (!visible) return null;
+
+    return (
+        <>
+            <Animated.View
+                style={[
+                    styles.commentSheet, 
+                    { 
+                        height: sheetHeight,
+                        maxHeight: EXPANDED_HEIGHT
+                    }
+                ]}
+            >
+                <View style={{ flex: 1 }}>
+                    <View {...panResponder.panHandlers}>
+                        <View style={styles.dragHandle} />
+                        <Animated.View style={[
+                            styles.commentsHeader, 
+                            { 
+                                paddingTop: headerPaddingTop,
+                                borderBottomColor: headerBorderOpacity.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: ['transparent', '#262626']
+                                })
+                            }
+                        ]}>
+                            <View style={{ width: 44 }} />
+                            <Text style={styles.commentsTitle}>{comments.length} Comments</Text>
+                            
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                                <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+                                    <X size={24} color="white" />
+                                </TouchableOpacity>
+                            </View>
+                        </Animated.View>
+                        {(description || (taggedUsers && taggedUsers.length > 0)) && (
+                            <View style={styles.descriptionHeader}>
+                                {user && (
+                                    <TouchableOpacity 
+                                        style={styles.descriptionUserRow}
+                                        onPress={() => onUserPress?.(user.id || user.username)}
+                                        activeOpacity={0.7}
+                                    >
+                                        <Image source={{ uri: user.avatar }} style={styles.descriptionAvatar} />
+                                        <Text style={styles.descriptionUsername}>{user.username}</Text>
+                                    </TouchableOpacity>
+                                )}
+                                {description && (
+                                    <TouchableOpacity 
+                                        onPress={() => setShowFullDescription(!showFullDescription)}
+                                        activeOpacity={0.8}
+                                    >
+                                        <Text 
+                                            style={styles.descriptionContainer}
+                                            numberOfLines={showFullDescription ? undefined : 2}
+                                        >
+                                            {renderDescription(description)}
+                                        </Text>
+                                        {description.length > 100 && !showFullDescription && (
+                                            <Text style={styles.seeMoreText}>more</Text>
+                                        )}
+                                    </TouchableOpacity>
+                                )}
+                                {taggedUsers && taggedUsers.length > 0 && (
+                                    <View style={styles.taggedUsersContainer}>
+                                        <Text style={styles.taggedLabel}>with </Text>
+                                        <ScrollView 
+                                            horizontal 
+                                            showsHorizontalScrollIndicator={false}
+                                            style={styles.taggedUsersScroll}
+                                        >
+                                            {taggedUsers.map((taggedUser, index) => (
+                                                <TouchableOpacity
+                                                    key={taggedUser.id}
+                                                    onPress={() => onUserPress?.(taggedUser.id)}
+                                                    activeOpacity={0.7}
+                                                >
+                                                    <Text style={styles.taggedUsername}>
+                                                        @{taggedUser.username}{index < taggedUsers.length - 1 ? ', ' : ''}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </ScrollView>
+                                    </View>
+                                )}
+                            </View>
+                        )}
+                    </View>
+                    <FlatList
+                        data={comments}
+                        keyExtractor={item => item.id}
+                        showsVerticalScrollIndicator={false}
+                        style={styles.commentsList}
+                        contentContainerStyle={{ paddingBottom: 100 }}
+                        keyboardShouldPersistTaps="always"
+                        renderItem={({ item }) => renderCommentItem(item)}
+                    />
+
+                    {inputFocused && (
+                        <TouchableWithoutFeedback onPress={() => {
+                            setInputFocused(false);
+                            setShowEmojiPicker(false);
+                            setShowPlusMenu(false);
+                            setReplyingTo(null);
+                            Keyboard.dismiss();
+                        }}>
+                            <View style={StyleSheet.absoluteFillObject} />
+                        </TouchableWithoutFeedback>
+                    )}
+                </View>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={{ zIndex: 999 }}
+                >
                     {inputFocused ? (
                         // EXPANDED COMPOSE VIEW
                         <View style={styles.expandedInputContainer}>
@@ -754,31 +815,51 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
                                 {attachedMedia && (
                                     <View style={styles.inlineAttachmentPreview}>
                                         <View style={styles.attachmentContent}>
-                                            {attachedMedia.type === 'location' && (
-                                                <View style={styles.previewChip}>
-                                                    <MapPin size={12} color="white" style={{ marginRight: 4 }} />
-                                                    <Text style={styles.previewTextSmall} numberOfLines={1}>{attachedMedia.value}</Text>
-                                                </View>
-                                            )}
-                                            {attachedMedia.type !== 'location' && (
-                                                <Text style={styles.previewTextSmall}>Attachment</Text>
-                                            )}
-                                        </View>
+                                                {attachedMedia.type === 'image' && (
+                                                    <Image source={{ uri: attachedMedia.value }} style={{ width: 40, height: 40, borderRadius: 4, marginRight: 8 }} />
+                                                )}
+                                                {attachedMedia.type === 'location' && (
+                                                    <View style={styles.previewChip}>
+                                                        <MapPin size={12} color="white" style={{ marginRight: 4 }} />
+                                                        <Text style={styles.previewTextSmall} numberOfLines={1}>{attachedMedia.value}</Text>
+                                                    </View>
+                                                )}
+                                              {attachedMedia.type === 'gift' && (
+                                                  <View style={[styles.previewChip, { backgroundColor: colors.primary }]}>
+                                                      <Text style={{ fontSize: 14, marginRight: 6 }}>{attachedMedia.value.emoji}</Text>
+                                                      <Text style={styles.previewTextSmall}>{attachedMedia.value.name}</Text>
+                                                  </View>
+                                              )}
+                                              {attachedMedia.type === 'goods' && (
+                                                  <View style={[styles.previewChip, { backgroundColor: '#333', borderWidth: 1, borderColor: '#444' }]}>
+                                                      <ShoppingBag size={12} color="white" style={{ marginRight: 4 }} />
+                                                      <Text style={styles.previewTextSmall} numberOfLines={1}>{attachedMedia.value.name}</Text>
+                                                  </View>
+                                              )}
+                                              {['location', 'gift', 'goods'].indexOf(attachedMedia.type) === -1 && (
+                                                  <Text style={styles.previewTextSmall}>Attachment</Text>
+                                              )}
+                                          </View>
                                         <TouchableOpacity onPress={() => setAttachedMedia(null)} style={styles.removeAttachmentInline}>
                                             <X size={14} color="#888" />
                                         </TouchableOpacity>
                                     </View>
                                 )}
 
-                                <TextInput
-                                    ref={inputRef}
-                                    style={styles.expandedInput}
-                                    placeholder={replyingTo ? "" : "Say something..."}
-                                    placeholderTextColor="#666"
-                                    value={newComment}
-                                    onChangeText={setNewComment}
-                                    multiline
-                                    autoFocus={initialFocus && !showEmojiPicker && !showPlusMenu}
+                                    <TextInput
+                                        ref={inputRef}
+                                        style={styles.expandedInput}
+                                        placeholder={replyingTo ? "" : "Say something..."}
+                                        placeholderTextColor="#666"
+                                        value={newComment}
+                                        onChangeText={(text) => {
+                                            setNewComment(text);
+                                            if (text.endsWith('@')) {
+                                                setShowMentionPickerModal(true);
+                                            }
+                                        }}
+                                        multiline
+                                        autoFocus={initialFocus && !showEmojiPicker && !showPlusMenu}
                                     onFocus={() => {
                                         skipBlurCheck.current = false;
                                         // Hide emoji picker and plus menu when keyboard opens
@@ -812,17 +893,9 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
                                 <View style={styles.expandedIcons}>
                                     <TouchableOpacity 
                                         style={styles.toolbarIcon}
-                                        onPress={() => {
-                                            setInputFocused(false);
-                                            setShowEmojiPicker(false);
-                                            setShowPlusMenu(false);
-                                            Keyboard.dismiss();
-                                        }}
+                                        onPress={() => setShowMentionPickerModal(true)}
                                     >
-                                        <X size={24} color="#CCCCCC" />
-                                    </TouchableOpacity>
-                                    <TouchableOpacity style={styles.toolbarIcon}>
-                                        <AtSign size={24} color="#CCCCCC" />
+                                        <AtSign size={24} color={showMentionPickerModal ? colors.primary : "#CCCCCC"} />
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                         style={styles.toolbarIcon}
@@ -833,23 +906,23 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
                                     
                                     <TouchableOpacity 
                                         style={styles.toolbarIcon}
-                                        onPress={() => {
-                                            // Handle image upload logic here
-                                            console.log('Image upload pressed');
-                                        }}
+                                        onPress={pickImage}
                                     >
-                                        <LucideImage size={24} color="#CCCCCC" />
+                                        <LucideImage size={24} color={attachedMedia?.type === 'image' ? colors.primary : "#CCCCCC"} />
                                     </TouchableOpacity>
 
                                     <TouchableOpacity
                                         style={styles.toolbarIcon}
-                                        onPress={handlePlusMenuPress}
+                                        onPress={onToggleSpeed}
                                     >
-                                        {showPlusMenu ? (
-                                            <KeyboardIcon size={24} color={colors.primary} />
-                                        ) : (
-                                            <Plus size={24} color="#CCCCCC" />
-                                        )}
+                                        <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 13 }}>{playbackSpeed}x</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        style={styles.toolbarIcon}
+                                        onPress={onClose}
+                                    >
+                                        <Minimize2 size={24} color="white" />
                                     </TouchableOpacity>
                                 </View>
 
@@ -871,120 +944,149 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
                                         </View>
                                         <Text style={styles.plusMenuText}>Camera</Text>
                                     </TouchableOpacity>
-                                    
-                                    <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowLocationSearch(true)}>
+                                    <TouchableOpacity style={styles.plusMenuItem} onPress={() => {
+                                        setShowLocationModal(true);
+                                    }}>
                                         <View style={styles.plusMenuIconContainer}>
                                             <MapPin size={28} color="white" />
                                         </View>
                                         <Text style={styles.plusMenuText}>Location</Text>
                                     </TouchableOpacity>
-                                    
-                                    <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowTopicSearch(true)}>
-                                        <View style={styles.plusMenuIconContainer}>
-                                            <Hash size={28} color="white" />
-                                        </View>
-                                        <Text style={styles.plusMenuText}>Topic</Text>
-                                    </TouchableOpacity>
-                                    
-                                    <TouchableOpacity style={styles.plusMenuItem} onPress={() => { setShowGiftModal(true); }}>
-                                        <View style={styles.plusMenuIconContainer}>
-                                            <Gift size={28} color="white" />
-                                        </View>
-                                        <Text style={styles.plusMenuText}>Gift</Text>
-                                    </TouchableOpacity>
-                                    
-                                    <TouchableOpacity style={styles.plusMenuItem}>
-                                        <View style={styles.plusMenuIconContainer}>
-                                            <Bookmark size={28} color="white" />
-                                        </View>
-                                        <Text style={styles.plusMenuText}>Collect</Text>
-                                    </TouchableOpacity>
-                                </View>
+                                      <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowGoodsPickerModal(true)}>
+                                          <View style={styles.plusMenuIconContainer}>
+                                              <ShoppingBag size={28} color="white" />
+                                          </View>
+                                          <Text style={styles.plusMenuText}>Goods</Text>
+                                      </TouchableOpacity>
+                                        <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowGiftPickerModal(true)}>
+                                            <View style={styles.plusMenuIconContainer}>
+                                                <Gift size={28} color="white" />
+                                            </View>
+                                            <Text style={styles.plusMenuText}>Gift</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity style={styles.plusMenuItem} onPress={pickImage}>
+                                            <View style={styles.plusMenuIconContainer}>
+                                                <LucideImage size={28} color="white" />
+                                            </View>
+                                            <Text style={styles.plusMenuText}>Image</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity style={styles.plusMenuItem} onPress={() => setShowMentionPickerModal(true)}>
+                                            <View style={styles.plusMenuIconContainer}>
+                                                <AtSign size={28} color="white" />
+                                            </View>
+                                            <Text style={styles.plusMenuText}>Mention</Text>
+                                        </TouchableOpacity>
+                                    </View>
                             ) : showEmojiPicker ? (
-                                <View style={[styles.emojiPickerWrapper, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-                                    <ScrollView showsVerticalScrollIndicator={false}>
-                                        <View style={styles.emojiGrid}>
-                                            {ALL_EMOJIS.map((emoji, index) => (
-                                                <TouchableOpacity
-                                                    key={index}
-                                                    style={styles.emojiGridItem}
-                                                    onPress={() => setNewComment(prev => prev + emoji)}
-                                                >
-                                                    <Text style={styles.emojiGridText}>{emoji}</Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    </ScrollView>
+                                <View style={{ paddingBottom: Math.max(insets.bottom, 20) }}>
+                                    <EmojiPicker onSelect={(emoji) => setNewComment(prev => prev + emoji)} />
                                 </View>
-                            ) : (
-                                // Safe area when keyboard is open (no picker/menu)
-                                <View style={{ height: Math.max(insets.bottom, 8) }} />
-                            )}
+                            ) : !isKeyboardVisible ? (
+                                // Only show safe area spacer when keyboard is NOT visible
+                                <View style={{ height: Math.max(insets.bottom, 16) }} />
+                            ) : null}
                         </View>
                     ) : (
-                        // COLLAPSED VIEW
-                        <View style={[styles.compactInputContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-                            <View style={styles.compactIcons}>
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        setInputFocused(true);
-                                        setShowEmojiPicker(true);
-                                    }}
-                                >
-                                    <Smile size={24} color="#888" />
-                                </TouchableOpacity>
-                            </View>
-                            <TouchableOpacity
-                                style={styles.compactInputWrapper}
-                                onPress={() => {
-                                    setInputFocused(true);
-                                    setTimeout(() => inputRef.current?.focus(), 100);
-                                }}
-                            >
-                                <Text style={styles.compactPlaceholder}>Say something...</Text>
-                            </TouchableOpacity>
+                        // COMPACT PILL VIEW
+                        <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+                            <TouchableWithoutFeedback onPress={() => {
+                                setInputFocused(true);
+                            }}>
+                                <View style={styles.inputWrapper}>
+                                    <TextInput
+                                        style={styles.inputField}
+                                        placeholder="Say something..."
+                                        placeholderTextColor={colors.textMuted}
+                                        value={newComment}
+                                        editable={false}
+                                        pointerEvents="none"
+                                    />
+                                    <View style={styles.inputIconsRow}>
+                                        <Text style={styles.atSymbolIcon}>@</Text>
+                                        <Smile size={20} color={colors.textMuted} style={styles.inputIcon} />
+                                        <ImageIcon size={20} color={colors.textMuted} style={styles.inputIcon} />
+                                    </View>
+                                </View>
+                            </TouchableWithoutFeedback>
                         </View>
                     )}
-                </View>
+                </KeyboardAvoidingView>
             </Animated.View>
 
-            {/* Camera Modal Placeholder */}
-            <Modal
+            {/* Modals */}
+            <GoodsPickerModal
+                visible={showGoodsPickerModal}
+                onClose={() => setShowGoodsPickerModal(false)}
+                onSelect={(item) => {
+                    setAttachedMedia({ type: 'goods', value: item });
+                    setShowGoodsPickerModal(false);
+                    setInputFocused(true);
+                }}
+            />
+            <GiftPickerModal
+                visible={showGiftPickerModal}
+                onClose={() => setShowGiftPickerModal(false)}
+                onSelect={(gift) => {
+                    setAttachedMedia({ type: 'gift', value: gift });
+                    setShowGiftPickerModal(false);
+                    setInputFocused(true);
+                }}
+            />
+            <CameraModal
                 visible={showCameraModal}
-                animationType="slide"
-                onRequestClose={() => setShowCameraModal(false)}
-            >
-                <View style={styles.placeholderModal}>
-                    <Text style={styles.placeholderTitle}>Camera</Text>
-                    <Text style={styles.placeholderText}>Camera functionality coming soon</Text>
-                    <TouchableOpacity 
-                        style={styles.placeholderButton}
-                        onPress={() => setShowCameraModal(false)}
-                    >
-                        <Text style={styles.placeholderButtonText}>Close</Text>
-                    </TouchableOpacity>
-                </View>
-            </Modal>
+                onClose={() => setShowCameraModal(false)}
+                onCapture={(uri, type) => {
+                    setAttachedMedia({ type, value: uri });
+                    setShowCameraModal(false);
+                    setInputFocused(true);
+                    }}
+                />
 
-            {/* Gift Modal Placeholder */}
-            <Modal
-                visible={showGiftModal}
-                animationType="slide"
-                transparent
-                onRequestClose={() => setShowGiftModal(false)}
-            >
-                <View style={styles.giftModalOverlay}>
-                    <View style={styles.giftModalContent}>
-                        <View style={styles.giftModalHeader}>
-                            <Text style={styles.giftModalTitle}>Send a Gift</Text>
-                            <TouchableOpacity onPress={() => setShowGiftModal(false)}>
-                                <X size={24} color="white" />
-                            </TouchableOpacity>
+                <LocationPickerModal
+                    visible={showLocationModal}
+                    onClose={() => setShowLocationModal(false)}
+                    onSelect={(location) => {
+                        setAttachedMedia({ type: 'location', value: location });
+                        setShowPlusMenu(false);
+                        setInputFocused(true);
+                    }}
+                />
+
+                <MentionPickerModal
+                    visible={showMentionPickerModal}
+                    onClose={() => setShowMentionPickerModal(false)}
+                    onSelect={handleMentionSelect}
+                />
+
+                {/* Picker Modal for Notes Only */}
+
+            {pickerType && (
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 300, justifyContent: 'flex-end', paddingBottom: 50 }]}>
+                    <View style={{ backgroundColor: colors.surface, padding: 20, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
+                            <Text style={{ color: 'white', fontWeight: 'bold' }}>Select Note</Text>
+                            <TouchableOpacity onPress={() => setPickerType(null)}><X size={24} color="white" /></TouchableOpacity>
                         </View>
-                        <Text style={styles.placeholderText}>Gift functionality coming soon</Text>
+                        <FlatList
+                            data={MOCK_NOTES}
+                            keyExtractor={item => item.id}
+                            renderItem={({ item }) => (
+                                <TouchableOpacity style={{ padding: 15, borderBottomWidth: 1, borderBottomColor: '#333' }}
+                                    onPress={() => {
+                                        setAttachedMedia({ type: 'note', value: item });
+                                        setPickerType(null);
+                                        setShowPlusMenu(false);
+                                        setInputFocused(true);
+                                    }}
+                                >
+                                    <Text style={{ color: 'white', fontWeight: 'bold' }}>{item.title}</Text>
+                                    <Text style={{ color: '#888', fontSize: 12 }}>{item.date}</Text>
+                                </TouchableOpacity>
+                            )}
+                        />
                     </View>
                 </View>
-            </Modal>
+            )}
         </>
     );
 };
@@ -992,239 +1094,233 @@ export const ReelCommentSheet: React.FC<ReelCommentSheetProps> = ({
 const styles = StyleSheet.create({
     commentSheet: {
         position: 'absolute',
+        bottom: 0,
         left: 0,
         right: 0,
-        bottom: 0,
-        backgroundColor: '#1a1a1a',
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
+        backgroundColor: '#121212',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        zIndex: 200,
         overflow: 'hidden',
+        flex: 1, // Added flex: 1
+    },
+    commentsList: {
+        flex: 1,
     },
     dragHandle: {
-        width: 36,
+        width: 40,
         height: 4,
-        backgroundColor: '#666',
+        backgroundColor: '#444',
         borderRadius: 2,
+        marginBottom: 10,
         alignSelf: 'center',
-        marginTop: 8,
-        marginBottom: 8,
+        position: 'absolute',
+        top: 8,
     },
     commentsHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: 0.5,
-        borderBottomColor: '#333',
+        paddingHorizontal: 8,
+        paddingBottom: 12,
+        borderBottomWidth: 1,
+        backgroundColor: '#121212',
     },
     commentsTitle: {
+        flex: 1,
+        fontSize: 14,
+        fontWeight: '700',
         color: 'white',
-        fontSize: 16,
-        fontWeight: '600',
+        textAlign: 'center',
     },
-    // Description Header Styles
-    descriptionHeader: {
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: 0.5,
-        borderBottomColor: '#333',
-    },
-    descriptionUserRow: {
-        flexDirection: 'row',
+    closeButton: {
+        width: 44,
+        height: 44,
+        justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 8,
     },
-    descriptionAvatar: {
+    commentItem: {
+        flexDirection: 'row',
+        padding: 16,
+        alignItems: 'flex-start',
+    },
+    commentAvatar: {
         width: 32,
         height: 32,
         borderRadius: 16,
-        marginRight: 10,
-    },
-    descriptionUsername: {
-        color: 'white',
-        fontSize: 14,
-        fontWeight: '600',
-    },
-    descriptionContainer: {
-        color: '#ccc',
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    hashtag: {
-        color: '#4A90D9',
-    },
-    seeMoreText: {
-        color: '#888',
-        fontSize: 14,
-        marginTop: 4,
-    },
-    taggedUsersContainer: {
-        marginTop: 10,
-    },
-    taggedUserChip: {
-        backgroundColor: '#333',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 16,
-        marginRight: 8,
-    },
-    taggedUserText: {
-        color: '#4A90D9',
-        fontSize: 13,
-    },
-    // Comment Item Styles
-    commentItem: {
-        flexDirection: 'row',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-    },
-    replyItem: {
-        marginLeft: 40,
-        paddingLeft: 16,
-        borderLeftWidth: 1,
-        borderLeftColor: '#333',
-    },
-    avatar: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
         marginRight: 12,
     },
     commentContent: {
         flex: 1,
     },
-    username: {
-        color: 'white',
+    commentUser: {
+        fontSize: 13,
         fontWeight: '600',
-        fontSize: 14,
-        marginBottom: 2,
+        color: '#A0A0A0',
+    },
+    commentTime: {
+        fontSize: 11,
+        color: colors.textMuted,
+        marginLeft: 6
     },
     commentText: {
-        color: '#eee',
         fontSize: 14,
+        color: 'white',
         lineHeight: 20,
     },
-    commentActions: {
-        flexDirection: 'row',
+    replyText: {
+        fontSize: 12,
+        color: colors.textMuted,
+        fontWeight: '600',
+        marginTop: 4,
+    },
+    commentLike: {
         alignItems: 'center',
-        marginTop: 8,
+        marginLeft: 12,
     },
-    timestamp: {
-        color: '#888',
-        fontSize: 12,
-        marginRight: 16,
+    commentLikeCount: {
+        fontSize: 10,
+        color: colors.textMuted,
+        marginTop: 2,
     },
-    actionButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginRight: 16,
+    threadLine: {
+        position: 'absolute',
+        left: 28, // Center under the parent avatar
+        top: -16, // Connect to top of parent
+        bottom: 24, // Connect to middle of reply avatar
+        width: 1.5,
+        backgroundColor: '#262626',
+        zIndex: -1,
     },
-    actionText: {
-        color: '#888',
-        fontSize: 12,
-        marginLeft: 4,
+    translatedTag: {
+        fontSize: 10,
+        color: colors.primary,
+        fontWeight: '700',
     },
-    replyButton: {
-        color: '#888',
-        fontSize: 12,
-        fontWeight: '500',
+    replyItem: {
+        paddingLeft: 56,
+        paddingTop: 8,
+        paddingBottom: 8,
     },
-    moreButton: {
-        padding: 4,
+    replyAvatar: {
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        marginRight: 10,
     },
-    // Replies
     repliesContainer: {
-        marginLeft: 48,
+        marginTop: 4,
     },
     viewRepliesButton: {
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 8,
+        paddingLeft: 44, // Indent to match avatar center
     },
-    repliesLine: {
+    hideRepliesButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+        paddingLeft: 44,
+    },
+    viewRepliesLine: {
         width: 24,
         height: 1,
         backgroundColor: '#444',
-    },
-    viewRepliesText: {
-        color: '#888',
-        fontSize: 13,
-    },
-    // Compact Input
-    compactInputContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        borderTopWidth: 0.5,
-        borderTopColor: '#333',
-        backgroundColor: '#1a1a1a',
-    },
-    compactIcons: {
         marginRight: 12,
     },
-    compactInputWrapper: {
+    viewRepliesText: {
+        fontSize: 12,
+        color: colors.textMuted,
+        fontWeight: '600',
+    },
+    inputContainer: {
+        padding: 12,
+        borderTopWidth: 1,
+        borderTopColor: '#262626',
+        backgroundColor: '#121212',
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    inputWrapper: {
         flex: 1,
-        backgroundColor: '#2a2a2a',
-        borderRadius: 20,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#1E1E1E',
+        borderRadius: 18,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        minHeight: 36,
+        borderWidth: 1,
+        borderColor: '#333',
     },
-    compactPlaceholder: {
-        color: '#888',
+    inputField: {
+        flex: 1,
+        color: colors.text,
         fontSize: 14,
+        paddingVertical: 2,
     },
-    // Expanded Input
+    sendButtonCompact: {
+        marginLeft: 12,
+    },
     expandedInputContainer: {
-        borderTopWidth: 0.5,
-        borderTopColor: '#333',
-        backgroundColor: '#1a1a1a',
+        backgroundColor: '#000000',
+        padding: 16,
+        borderTopLeftRadius: 16,
+        borderTopRightRadius: 16,
+    },
+    expandedHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
+        justifyContent: 'space-between',
+    },
+    expandedAvatar: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        marginRight: 10,
+    },
+    expandedUsername: {
+        color: '#ccc',
+        fontSize: 14,
+        fontWeight: '600',
     },
     inputAreaWrapper: {
-        paddingHorizontal: 16,
-        paddingTop: 12,
+        backgroundColor: '#1A1A1A',
+        borderRadius: 12,
+        padding: 12,
+        minHeight: 50,
+        marginBottom: 16,
+        justifyContent: 'space-between'
     },
     expandedInput: {
         color: 'white',
-        fontSize: 15,
-        minHeight: 40,
-        maxHeight: 100,
-    },
-    inlineReplyTag: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#333',
-        alignSelf: 'flex-start',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 12,
-        marginBottom: 8,
-    },
-    inlineReplyText: {
-        color: colors.primary,
-        fontSize: 13,
-    },
-    removeReplyTag: {
-        marginLeft: 6,
+        fontSize: 16,
+        textAlignVertical: 'top',
+        minHeight: 60,
     },
     inlineAttachmentPreview: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: '#333',
-        alignSelf: 'flex-start',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 12,
+        borderRadius: 8,
+        padding: 8,
         marginBottom: 8,
+        justifyContent: 'space-between',
+        alignSelf: 'flex-start',
+        maxWidth: '100%',
     },
     attachmentContent: {
-        flexDirection: 'row',
-        alignItems: 'center',
+        flexDirection: "row",
+        alignItems: "center"
     },
     previewChip: {
         flexDirection: 'row',
         alignItems: 'center',
+        backgroundColor: colors.primary,
+        borderRadius: 12,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
     },
     previewTextSmall: {
         color: 'white',
@@ -1233,281 +1329,210 @@ const styles = StyleSheet.create({
     removeAttachmentInline: {
         marginLeft: 8,
     },
-    // Quick Emojis
-    quickEmojiContainer: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderTopWidth: 0.5,
-        borderTopColor: '#333',
-    },
-    quickEmojiButton: {
-        padding: 8,
-    },
-    quickEmojiText: {
-        fontSize: 22,
-    },
-    // Toolbar
     expandedToolbar: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderTopWidth: 0.5,
-        borderTopColor: '#333',
     },
     expandedIcons: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 16,
     },
     toolbarIcon: {
-        marginRight: 20,
+        padding: 4,
     },
     expandedSendButton: {
         backgroundColor: colors.primary,
         paddingHorizontal: 20,
         paddingVertical: 8,
-        borderRadius: 18,
+        borderRadius: 20,
     },
     expandedSendText: {
         color: 'white',
-        fontWeight: '600',
-        fontSize: 14,
+        fontWeight: 'bold',
     },
-    // Emoji Picker
-    emojiPickerWrapper: {
-        height: 280,
-        backgroundColor: '#2a2a2a',
-    },
-    // Plus Menu
     plusMenuContainer: {
         flexDirection: 'row',
-        justifyContent: 'space-around',
-        paddingVertical: 20,
-        backgroundColor: '#2a2a2a',
+        paddingTop: 20,
+        gap: 20,
     },
     plusMenuItem: {
         alignItems: 'center',
     },
     plusMenuIconContainer: {
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        backgroundColor: '#444',
+        width: 50,
+        height: 50,
+        borderRadius: 25,
+        backgroundColor: '#333',
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: 8,
     },
     plusMenuText: {
-        color: '#888',
+        color: '#ccc',
         fontSize: 12,
     },
-    // Sub Menu (Location, Topic search)
-    subMenuContainer: {
-        backgroundColor: '#2a2a2a',
-        minHeight: 280,
-    },
-    subMenuHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: 0.5,
-        borderBottomColor: '#444',
-    },
-    subMenuTitle: {
-        color: 'white',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    searchInputContainer: {
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-    },
-    searchInput: {
-        backgroundColor: '#444',
-        borderRadius: 20,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        color: 'white',
-        fontSize: 14,
-    },
-    suggestionsList: {
-        paddingHorizontal: 16,
-    },
-    suggestionItem: {
+    actionButtonsLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 12,
-        borderBottomWidth: 0.5,
-        borderBottomColor: '#333',
+        marginRight: 8,
+        gap: 8,
     },
-    suggestionText: {
-        color: 'white',
-        fontSize: 14,
+    iconButton: {
+        padding: 4,
+    },
+    inputIconsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    inputIcon: {
         marginLeft: 12,
     },
-    topicInfo: {
-        marginLeft: 12,
-    },
-    topicPosts: {
+    atSymbolIcon: {
         color: '#888',
-        fontSize: 12,
-        marginTop: 2,
-    },
-    // Modal styles
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.7)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    optionsModal: {
-        backgroundColor: '#2a2a2a',
-        borderRadius: 16,
-        width: '80%',
-        overflow: 'hidden',
-    },
-    optionItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 16,
-        paddingHorizontal: 20,
-        borderBottomWidth: 0.5,
-        borderBottomColor: '#444',
-    },
-    deleteOption: {
-        borderBottomWidth: 0,
-    },
-    optionText: {
-        color: 'white',
-        fontSize: 16,
-        marginLeft: 16,
-    },
-    cancelOption: {
-        justifyContent: 'center',
-        borderTopWidth: 0.5,
-        borderTopColor: '#444',
-    },
-    cancelText: {
-        color: '#888',
-        fontSize: 16,
-        textAlign: 'center',
-    },
-    confirmModal: {
-        backgroundColor: '#2a2a2a',
-        borderRadius: 16,
-        width: '80%',
-        padding: 20,
-    },
-    confirmTitle: {
-        color: 'white',
         fontSize: 18,
         fontWeight: '600',
-        textAlign: 'center',
-        marginBottom: 8,
+        marginLeft: 12,
     },
-    confirmMessage: {
+    replyingToIndicator: {
+        fontSize: 12,
         color: '#888',
-        fontSize: 14,
-        textAlign: 'center',
-        marginBottom: 20,
+        marginBottom: 4,
     },
-    confirmButtons: {
+    commentActions: {
+        flexDirection: 'row',
+        gap: 16,
+        marginTop: 8,
+    },
+    actionText: {
+        fontSize: 12,
+        color: colors.textMuted,
+        fontWeight: '600',
+    },
+    replyingToBar: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-    },
-    confirmCancel: {
-        flex: 1,
-        paddingVertical: 12,
-        marginRight: 8,
-        backgroundColor: '#444',
-        borderRadius: 8,
-    },
-    confirmCancelText: {
-        color: 'white',
-        textAlign: 'center',
-        fontWeight: '500',
-    },
-    confirmDelete: {
-        flex: 1,
-        paddingVertical: 12,
-        marginLeft: 8,
-        backgroundColor: colors.error,
-        borderRadius: 8,
-    },
-    confirmDeleteText: {
-        color: 'white',
-        textAlign: 'center',
-        fontWeight: '500',
-    },
-    placeholderModal: {
-        flex: 1,
-        backgroundColor: '#1a1a1a',
-        justifyContent: 'center',
         alignItems: 'center',
-    },
-    placeholderTitle: {
-        color: 'white',
-        fontSize: 24,
-        fontWeight: '600',
+        backgroundColor: '#1E1E1E',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 8,
         marginBottom: 12,
     },
-    placeholderText: {
-        color: '#888',
-        fontSize: 16,
-        marginBottom: 24,
+    replyingToBarText: {
+        color: '#ccc',
+        fontSize: 13,
     },
-    placeholderButton: {
-        backgroundColor: colors.primary,
-        paddingHorizontal: 32,
-        paddingVertical: 12,
-        borderRadius: 24,
-    },
-    placeholderButtonText: {
-        color: 'white',
-        fontWeight: '600',
-    },
-    giftModalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.7)',
-        justifyContent: 'flex-end',
-    },
-    giftModalContent: {
-        backgroundColor: '#2a2a2a',
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
-        minHeight: 300,
-        padding: 16,
-    },
-    giftModalHeader: {
+    quickEmojiContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
+        paddingVertical: 8,
+        marginBottom: 8,
     },
-    giftModalTitle: {
-        color: 'white',
-        fontSize: 18,
+    quickEmojiButton: {
+        padding: 4,
+    },
+    quickEmojiText: {
+        fontSize: 22,
+    },
+    inlineReplyTag: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 36, 66, 0.1)', // Subtle primary color background
+        borderRadius: 16,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        marginBottom: 8,
+        alignSelf: 'flex-start',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 36, 66, 0.2)',
+    },
+    inlineReplyText: {
+        color: colors.primary,
+        fontSize: 13,
         fontWeight: '600',
     },
-    emojiGrid: {
+    removeReplyTag: {
+        marginLeft: 6,
+        padding: 2,
+    },
+    // Instagram-style Description Header Styles
+    descriptionHeader: {
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#262626',
+        backgroundColor: '#121212',
+    },
+    descriptionUserRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    descriptionAvatar: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        marginRight: 10,
+    },
+    descriptionUsername: {
+        color: 'white',
+        fontWeight: '600',
+        fontSize: 13,
+    },
+    descriptionContainer: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        padding: 8,
     },
-    emojiGridItem: {
-        width: '12.5%',
-        aspectRatio: 1,
-        justifyContent: 'center',
+    descriptionText: {
+        color: 'white',
+        fontSize: 14,
+        lineHeight: 20,
+    },
+    mentionText: {
+        color: '#3897f0',
+        fontSize: 14,
+        lineHeight: 20,
+        fontWeight: '500',
+    },
+    hashtagText: {
+        color: '#3897f0',
+        fontSize: 14,
+        lineHeight: 20,
+        fontWeight: '500',
+    },
+    seeMoreText: {
+        color: '#8e8e8e',
+        fontSize: 14,
+        marginTop: 2,
+    },
+    taggedUsersContainer: {
+        flexDirection: 'row',
         alignItems: 'center',
+        marginTop: 8,
     },
-    emojiGridText: {
-        fontSize: 24,
+    taggedLabel: {
+        color: '#8e8e8e',
+        fontSize: 13,
+    },
+    taggedUsersScroll: {
+        flexDirection: 'row',
+    },
+    taggedUsername: {
+        color: '#3897f0',
+        fontSize: 13,
+        fontWeight: '500',
+    },
+    speedButton: {
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 4,
+    },
+    speedText: {
+        color: 'white',
+        fontSize: 12,
+        fontWeight: 'bold',
     },
 });
-
-export default ReelCommentSheet;

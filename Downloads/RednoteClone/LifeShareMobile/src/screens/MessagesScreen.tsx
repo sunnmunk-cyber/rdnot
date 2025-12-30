@@ -6,36 +6,37 @@ import {
   FlatList,
   Image,
   TouchableOpacity,
-  TextInput,
   ScrollView,
   Alert,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { colors } from '../theme/colors';
-import { messagesApi, blocksApi, reportsApi, usersApi } from '../services/api';
+import { messagesApi, blocksApi, reportsApi, usersApi, notificationsApi } from '../services/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Conversation } from '../types';
-import { ArrowLeft, Edit, Search, MoreHorizontal, CheckCheck } from 'lucide-react-native';
+import { 
+  Search, 
+  Plus, 
+  Scan, 
+  Heart, 
+  UserPlus, 
+  MessageCircle, 
+  Tag, 
+  MoreHorizontal, 
+  CheckCheck,
+  Users,
+  User
+} from 'lucide-react-native';
 import ConversationOptionsModal from '../components/ConversationOptionsModal';
 
 export default function MessagesScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [showOptions, setShowOptions] = useState(false);
-
-  /* Fetch friends (followed users) for quick contact */
-  const { data: friends = [] } = useQuery({
-    queryKey: ['friends'],
-    queryFn: async () => {
-      try {
-         const response = await usersApi.getFollowing();
-         return response.data;
-      } catch (e) { return []; }
-    }
-  });
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
 
   const handleLongPress = (conversation: Conversation) => {
     setSelectedConversation(conversation);
@@ -56,7 +57,6 @@ export default function MessagesScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            // API call to delete conversation
             Alert.alert('Deleted', 'Conversation deleted');
             queryClient.invalidateQueries({ queryKey: ['conversations'] });
           },
@@ -96,18 +96,9 @@ export default function MessagesScreen() {
       'Why are you reporting this conversation?',
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Spam',
-          onPress: () => submitReport('spam'),
-        },
-        {
-          text: 'Harassment',
-          onPress: () => submitReport('harassment'),
-        },
-        {
-          text: 'Inappropriate Content',
-          onPress: () => submitReport('inappropriate'),
-        },
+        { text: 'Spam', onPress: () => submitReport('spam') },
+        { text: 'Harassment', onPress: () => submitReport('harassment') },
+        { text: 'Inappropriate Content', onPress: () => submitReport('inappropriate') },
       ]
     );
   };
@@ -137,11 +128,6 @@ export default function MessagesScreen() {
     }
   };
 
-  const handleMarkUnread = async () => {
-    // This would need a backend endpoint
-    Alert.alert('Marked Unread', 'Conversation marked as unread');
-  };
-
   const { data: conversations = [], isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: async () => {
@@ -150,111 +136,141 @@ export default function MessagesScreen() {
     },
   });
 
-  const filteredConversations = conversations.filter(c =>
-    c.user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (c.user.displayName && c.user.displayName.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  // Fetch notification counts
+  const { data: requests = [] } = useQuery({
+      queryKey: ['follow-requests'],
+      queryFn: async () => {
+          try {
+              const res = await usersApi.getFollowRequests();
+              return res.data;
+          } catch(e) { return []; }
+      }
+  });
 
-  const renderOnlineUser = ({ item }: { item: any }) => (
-    <TouchableOpacity style={styles.onlineUserItem}>
-      <View style={styles.onlineUserAvatarContainer}>
-        <Image source={{ uri: item.avatar || item.profileImageUrl }} style={styles.onlineUserAvatar} />
-        <View style={styles.onlineBadge} />
-      </View>
-      <Text style={styles.onlineUserName} numberOfLines={1}>{item.displayName || item.username}</Text>
-    </TouchableOpacity>
-  );
+  const { data: notificationsData = [] } = useQuery({
+      queryKey: ['notifications'],
+      queryFn: async () => {
+          try {
+              const res = await notificationsApi.getAll();
+              return res.data;
+          } catch(e) { return []; }
+      },
+      refetchInterval: 30000
+  });
 
-  const renderConversation = ({ item }: { item: Conversation }) => (
-    <TouchableOpacity
-      style={styles.conversationItem}
-      onPress={() => navigation.navigate('Chat', { conversationId: item.id, user: item.user })}
-      onLongPress={() => handleLongPress(item)}
-      delayLongPress={500}
-    >
-      <View style={styles.avatarContainer}>
-        <Image source={{ uri: item.user.avatar || 'https://via.placeholder.com/56' }} style={styles.avatar} />
-        <View style={styles.onlineBadgeList} />
-      </View>
+  const counts = React.useMemo(() => {
+    const safeData = Array.isArray(notificationsData) ? notificationsData : [];
+    const likes = safeData.filter((n: any) => n.type === 'like' && !n.isRead).length;
+    const follows = safeData.filter((n: any) => n.type === 'follow' && !n.isRead).length + requests.length;
+    const comments = safeData.filter((n: any) => (n.type === 'comment' || n.type === 'mention') && !n.isRead).length;
+    return { likes, follows, comments };
+  }, [notificationsData, requests]);
 
-      <View style={styles.conversationContent}>
-        <View style={styles.conversationHeader}>
-          <Text style={styles.userName}>{item.user.displayName || item.user.username}</Text>
-          <View style={styles.headerRight}>
-            <Text style={styles.time}>
-              {new Date(item.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+  const notificationActions = [
+    { 
+        icon: <Heart size={24} color="#FF4D4D" fill="#FF4D4D" />, 
+        label: 'Likes & Saves', 
+        count: counts.likes, 
+        onPress: () => navigation.navigate('NotificationSubPage', { type: 'likes', title: 'Likes & Saves' })
+    },
+    { 
+        icon: <Users size={24} color="#2196F3" fill="#2196F3" />, 
+        label: 'New Followers', 
+        count: counts.follows, 
+        onPress: () => navigation.navigate('NotificationSubPage', { type: 'followers', title: 'New Followers' }) 
+    },
+    { 
+        icon: <MessageCircle size={24} color="#00C853" fill="#00C853" />, 
+        label: 'Comments & Tags', 
+        count: counts.comments, 
+        onPress: () => navigation.navigate('NotificationSubPage', { type: 'comments', title: 'Comments & Tags' })
+    },
+  ];
+
+  const renderConversation = ({ item }: { item: Conversation }) => {
+    if (!item?.user) return null;
+    return (
+      <TouchableOpacity
+        style={styles.conversationItem}
+        onPress={() => navigation.navigate('Chat', { conversationId: item.id, user: item.user })}
+        onLongPress={() => handleLongPress(item)}
+        delayLongPress={500}
+      >
+        <View style={styles.avatarContainer}>
+          <Image source={{ uri: item.user.avatar || 'https://via.placeholder.com/56' }} style={styles.avatar} />
+          {item.user.isOnline && <View style={styles.onlineBadgeList} />}
+        </View>
+
+        <View style={styles.conversationContent}>
+          <View style={styles.conversationHeader}>
+            <Text style={styles.userName}>{item.user.displayName || item.user.username}</Text>
+            <View style={styles.headerRight}>
+              <Text style={styles.time}>
+                {new Date(item.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.messageRow}>
+            <Text style={[styles.lastMessage, (item.unreadCount || 0) > 0 && styles.unreadMessage]} numberOfLines={1}>
+              {typeof item.lastMessage === 'string' ? item.lastMessage : item.lastMessage?.content || ''}
             </Text>
-            {/* Seen indicator */}
-            {(item.unreadCount || 0) === 0 && (
-              <CheckCheck size={14} color={colors.primary} style={{ marginLeft: 4 }} />
+            {(item.unreadCount || 0) > 0 && (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadCount}>{item.unreadCount}</Text>
+              </View>
             )}
           </View>
         </View>
-        <View style={styles.messageRow}>
-          <Text style={[styles.lastMessage, (item.unreadCount || 0) > 0 && styles.unreadMessage]} numberOfLines={1}>
-            {item.lastMessage}
-          </Text>
-          {(item.unreadCount || 0) > 0 ? (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadCount}>{item.unreadCount}</Text>
-            </View>
-          ) : (
-            <TouchableOpacity 
-              style={styles.moreButton}
-              onPress={() => handleLongPress(item)}
-            >
-              <MoreHorizontal size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <ArrowLeft size={24} color={colors.text} />
+          <TouchableOpacity onPress={() => navigation.navigate('Scan')} style={styles.iconButton}>
+            <Scan size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={styles.title}>Messages</Text>
         </View>
-        <TouchableOpacity 
-          style={styles.editButton}
-          onPress={() => navigation.navigate('NewMessage')}
-        >
-          <Edit size={20} color={colors.text} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <View style={styles.searchBar}>
-          <Search size={18} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search messages..."
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+        <View style={styles.headerRight}>
+          <TouchableOpacity 
+            onPress={() => navigation.navigate('MessagesSearch')} 
+            style={styles.iconButton}
+          >
+            <Search size={24} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            onPress={() => setShowPlusMenu(true)} 
+            style={styles.iconButton}
+          >
+            <Plus size={24} color={colors.text} />
+          </TouchableOpacity>
         </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Friends */}
-        <View style={styles.onlineSection}>
-          <Text style={styles.sectionTitle}>FRIENDS</Text>
-          <FlatList
-            data={friends}
-            renderItem={renderOnlineUser}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.onlineList}
-            keyExtractor={item => item.id}
-          />
+        {/* Notification Action Bar */}
+        <View style={styles.actionHeader}>
+          {notificationActions.map((action, index) => (
+            <TouchableOpacity 
+              key={index} 
+              style={styles.actionItem}
+              onPress={action.onPress}
+            >
+              <View style={styles.actionIconContainer}>
+                {action.icon}
+                {action.count > 0 && (
+                  <View style={styles.actionBadge}>
+                    <Text style={styles.actionBadgeText}>{action.count}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.actionLabel}>{action.label}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Conversations List */}
@@ -262,19 +278,66 @@ export default function MessagesScreen() {
           <View style={{ padding: 20, alignItems: 'center' }}><Text>Loading messages...</Text></View>
         ) : (
           <View style={styles.listContainer}>
-            {filteredConversations.map(conv => (
+            {conversations.map(conv => (
               <View key={conv.id}>
                 {renderConversation({ item: conv })}
               </View>
             ))}
-            {filteredConversations.length === 0 && (
+            {conversations.length === 0 && (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyText}>No messages found</Text>
+                <Text style={styles.emptyText}>No messages yet</Text>
               </View>
             )}
           </View>
         )}
       </ScrollView>
+
+      {/* Plus Menu Modal */}
+      <Modal
+        visible={showPlusMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPlusMenu(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setShowPlusMenu(false)}
+        >
+          <View style={styles.plusMenu}>
+            <TouchableOpacity 
+              style={styles.plusMenuItem}
+              onPress={() => {
+                setShowPlusMenu(false);
+                navigation.navigate('CreateCommunity');
+              }}
+            >
+              <Users size={20} color={colors.text} style={styles.menuIcon} />
+              <Text style={styles.menuText}>Create Community</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.plusMenuItem}
+              onPress={() => {
+                setShowPlusMenu(false);
+                navigation.navigate('Communities');
+              }}
+            >
+              <Users size={20} color={colors.text} style={styles.menuIcon} />
+              <Text style={styles.menuText}>Community Groups</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.plusMenuItem}
+              onPress={() => {
+                setShowPlusMenu(false);
+                navigation.navigate('AddFriends');
+              }}
+            >
+              <UserPlus size={20} color={colors.text} style={styles.menuIcon} />
+              <Text style={styles.menuText}>Add Friends</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Conversation Options Modal */}
       <ConversationOptionsModal
@@ -286,7 +349,6 @@ export default function MessagesScreen() {
         onBlock={handleBlock}
         onReport={handleReport}
         onMarkRead={handleMarkRead}
-        onMarkUnread={handleMarkUnread}
       />
     </SafeAreaView>
   );
@@ -301,100 +363,75 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     backgroundColor: colors.card,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  backButton: {
-    marginRight: 12,
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  iconButton: {
+    padding: 8,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 22,
+    fontWeight: '700',
     color: colors.text,
+    marginLeft: 8,
   },
-  editButton: {
-    padding: 8,
-    backgroundColor: colors.secondary,
-    borderRadius: 20,
-  },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
+  actionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: 20,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
   },
-  searchBar: {
-    flexDirection: 'row',
+  actionItem: {
     alignItems: 'center',
-    backgroundColor: colors.secondary,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    height: 40,
+    width: '33%',
   },
-  searchInput: {
-    flex: 1,
-    marginLeft: 8,
-    fontSize: 14,
-    color: colors.text,
-  },
-  onlineSection: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: 12,
-    paddingHorizontal: 16,
-  },
-  onlineList: {
-    paddingHorizontal: 16,
-  },
-  onlineUserItem: {
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  onlineUserAvatarContainer: {
+  actionIconContainer: {
     position: 'relative',
-    marginBottom: 4,
+    marginBottom: 8,
   },
-  onlineUserAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-  },
-  onlineBadge: {
+  actionBadge: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#4CAF50',
+    top: -5,
+    right: -10,
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: colors.background,
+    borderColor: colors.card,
   },
-  onlineUserName: {
-    fontSize: 11,
+  actionBadgeText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  actionLabel: {
+    fontSize: 12,
     color: colors.textSecondary,
-    width: 56,
-    textAlign: 'center',
+    fontWeight: '500',
   },
   listContainer: {
-    marginBottom: 20,
+    flex: 1,
   },
   conversationItem: {
     flexDirection: 'row',
     padding: 16,
     backgroundColor: colors.card,
-    borderBottomWidth: 1,
+    borderBottomWidth: 0.5,
     borderBottomColor: colors.borderLight,
   },
   avatarContainer: {
@@ -431,17 +468,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.text,
   },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   time: {
     fontSize: 12,
     color: colors.textMuted,
-  },
-  moreButton: {
-    padding: 4,
-    marginLeft: 8,
   },
   messageRow: {
     flexDirection: 'row',
@@ -476,5 +505,36 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: colors.textSecondary,
-  }
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  plusMenu: {
+    position: 'absolute',
+    top: 60,
+    right: 16,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 8,
+    width: 200,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  plusMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+  },
+  menuIcon: {
+    marginRight: 12,
+  },
+  menuText: {
+    fontSize: 15,
+    color: colors.text,
+    fontWeight: '500',
+  },
 });

@@ -30,6 +30,8 @@ import { colors } from '../theme/colors';
 import { postsApi, usersApi } from '../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import DuetStitch, { DuetStitchModal } from '../components/DuetStitch';
+import GoodsPickerModal from '../components/GoodsPickerModal';
+import { ShoppingBag } from 'lucide-react-native';
 
 const { width } = Dimensions.get('window');
 
@@ -56,11 +58,13 @@ export default function CreateScreen() {
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
   const [taggedUsers, setTaggedUsers] = useState<TaggedUser[]>([]);
+  const [taggedProduct, setTaggedProduct] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
   
   // Modals
   const [showTagModal, setShowTagModal] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [showGoodsModal, setShowGoodsModal] = useState(false);
   const [tagSearchQuery, setTagSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<TaggedUser[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -212,6 +216,10 @@ export default function CreateScreen() {
       
       if (taggedUsers.length > 0) {
         formData.append('taggedUsers', JSON.stringify(taggedUsers.map(u => u.id)));
+      }
+
+      if (taggedProduct) {
+        formData.append('taggedProductId', taggedProduct.id);
       }
 
       // Extract hashtags from caption
@@ -410,28 +418,14 @@ export default function CreateScreen() {
           <Text style={styles.charCount}>{caption.length}/2,200</Text>
         </View>
 
-        {/* Tag People */}
-        <TouchableOpacity style={styles.optionRow} onPress={() => setShowTagModal(true)}>
+        {/* Tag Product */}
+        <TouchableOpacity style={styles.optionRow} onPress={() => setShowGoodsModal(true)}>
           <View style={styles.optionLeft}>
-            <Users size={22} color={colors.text} />
-            <Text style={styles.optionText}>Tag People</Text>
+            <ShoppingBag size={22} color={colors.text} />
+            <Text style={styles.optionText}>Tag Product</Text>
           </View>
           <View style={styles.optionRight}>
-            {taggedUsers.length > 0 && (
-              <Text style={styles.optionValue}>{taggedUsers.length} people</Text>
-            )}
-            <ChevronRight size={20} color={colors.textMuted} />
-          </View>
-        </TouchableOpacity>
-
-        {/* Add Location */}
-        <TouchableOpacity style={styles.optionRow} onPress={() => setShowLocationModal(true)}>
-          <View style={styles.optionLeft}>
-            <MapPin size={22} color={colors.text} />
-            <Text style={styles.optionText}>Add Location</Text>
-          </View>
-          <View style={styles.optionRight}>
-            {location && <Text style={styles.optionValue}>{location}</Text>}
+            {taggedProduct && <Text style={styles.optionValue}>{taggedProduct.name}</Text>}
             <ChevronRight size={20} color={colors.textMuted} />
           </View>
         </TouchableOpacity>
@@ -543,6 +537,16 @@ export default function CreateScreen() {
           />
         </SafeAreaView>
       </Modal>
+
+      {/* Goods Picker Modal */}
+      <GoodsPickerModal
+        visible={showGoodsModal}
+        onClose={() => setShowGoodsModal(false)}
+        onSelect={(product) => {
+          setTaggedProduct(product);
+          setShowGoodsModal(false);
+        }}
+      />
     </SafeAreaView>
   );
 }

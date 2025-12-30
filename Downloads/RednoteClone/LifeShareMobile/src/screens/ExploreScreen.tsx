@@ -118,11 +118,12 @@ export default function ExploreScreen() {
           const imagePosts = trendingPosts.filter((p: any) => p.postType !== 'video');
           const selectedIndex = imagePosts.findIndex((p: any) => p.id === item.id);
 
-          navigation.navigate('PostDetail', {
-            post: item,
-            postsList: imagePosts,
-            initialIndex: selectedIndex !== -1 ? selectedIndex : 0
-          });
+            navigation.navigate('PostDetail', {
+              post: item,
+              postsList: imagePosts,
+              initialIndex: selectedIndex !== -1 ? selectedIndex : 0,
+              headerTitle: 'Explore'
+            });
         }
       }}
     >

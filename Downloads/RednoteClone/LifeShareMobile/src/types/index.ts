@@ -9,6 +9,9 @@ export interface User {
   followingCount?: number;
   postsCount?: number;
   isPrivate?: number;
+  gender?: 'male' | 'female' | 'other';
+  birthday?: string;
+  region?: string;
 }
 
 export interface Post {
@@ -24,6 +27,7 @@ export interface Post {
   tags?: string[];
   createdAt: string;
   user: User;
+  taggedProduct?: Product;
 }
 
 export interface Comment {
@@ -66,7 +70,7 @@ export interface Message {
 export interface Conversation {
   id: string;
   user: User;
-  lastMessage?: string;
+  lastMessage?: any; // Can be string or Message object
   unreadCount: number;
   updatedAt: string;
 }
@@ -80,4 +84,13 @@ export interface Review {
   images?: string[];
   createdAt: string;
   user: User;
+}
+
+export interface Order {
+  id: string;
+  userId: string;
+  productId: string;
+  status: string;
+  createdAt: string;
+  product: Product;
 }

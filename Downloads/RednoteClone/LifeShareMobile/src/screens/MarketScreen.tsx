@@ -15,7 +15,17 @@ import { useNavigation } from '@react-navigation/native';
 import { colors } from '../theme/colors';
 import { productsApi } from '../services/api';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
-import { Search, ShoppingBag } from 'lucide-react-native';
+import { Search, ShoppingBag, Star, Zap } from 'lucide-react-native';
+
+const { width } = Dimensions.get('window');
+
+const TOP_SHOPS = [
+  { id: '1', name: 'Studio One', avatar: 'https://picsum.photos/80/80?random=170', followers: '23K', rating: 4.8 },
+  { id: '2', name: 'Urban Chic', avatar: 'https://picsum.photos/80/80?random=171', followers: '10K', rating: 4.5 },
+  { id: '3', name: 'Beauty Box', avatar: 'https://picsum.photos/80/80?random=172', followers: '15K', rating: 4.7 },
+  { id: '4', name: 'Tech Haven', avatar: 'https://picsum.photos/80/80?random=173', followers: '12K', rating: 4.6 },
+  { id: '5', name: 'Home Hub', avatar: 'https://picsum.photos/80/80?random=174', followers: '8K', rating: 4.9 },
+];
 
 const CATEGORIES = [
   { id: 'for-you', label: 'For You' },
@@ -34,6 +44,10 @@ const SUBCATEGORIES: Record<string, { id: string; name: string; icon: string }[]
     { id: '3', name: 'Launch', icon: '🚀' },
     { id: '4', name: 'Deal', icon: '🏷️' },
     { id: '5', name: 'Perks', icon: '❤️' },
+    { id: '6', name: 'Orders', icon: '📦' },
+    { id: '7', name: 'Coupons', icon: '🎟️' },
+    { id: '8', name: 'Service', icon: '🎧' },
+    { id: '9', name: 'History', icon: '🕒' },
   ],
   fashion: [
     { id: '1', name: 'T-Shirt', icon: '👕' },
@@ -117,6 +131,14 @@ export default function MarketScreen() {
 
   const products = data ? data.pages.flat() : [];
 
+  const flashDeals = React.useMemo(() => {
+    return products.slice(0, 6).map((p: any) => ({
+      ...p,
+      originalPrice: p.originalPrice || Math.round(p.price * 1.2),
+      discount: p.discount || 20,
+    }));
+  }, [products]);
+
   // Augment products (memoized)
   const augmentedProducts = React.useMemo(() => {
     return products.map((p: any, index: number) => ({
@@ -189,8 +211,8 @@ export default function MarketScreen() {
     setActiveSubcategory(activeSubcategory === sub.id ? null : sub.id);
   };
 
-  const renderHeader = () => (
-    <View>
+  const renderStickyHeader = () => (
+    <View style={styles.stickyHeaderContainer}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.searchBar}>
@@ -225,29 +247,121 @@ export default function MarketScreen() {
           ))}
         </ScrollView>
       </View>
+    </View>
+  );
 
-      {/* Subcategories */}
-      <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
-          contentContainerStyle={styles.subcategoriesRow}
-        >
-          {(SUBCATEGORIES[activeCategory] || []).map(sub => (
-            <TouchableOpacity
-              key={sub.id}
-              style={[
-                styles.subcategoryItem,
-                activeSubcategory === sub.id && styles.activeSubcategoryItem
-              ]}
-              onPress={() => handleSubcategoryPress(sub)}
-            >
-              <View style={styles.subcategoryIconBox}>
-                <Text style={{ fontSize: 24 }}>{sub.icon}</Text>
-              </View>
-              <Text style={styles.subcategoryName}>{sub.name}</Text>
+  const renderHeader = () => (
+    <View>
+      {/* Top Shops (Story Style) - Only show for "For You" */}
+      {activeCategory === 'for-you' && (
+        <View style={styles.topShopsSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Top Shops</Text>
+            <TouchableOpacity>
+              <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
-          ))}
-      </ScrollView>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topShopsContent}>
+            {TOP_SHOPS.map(shop => (
+              <TouchableOpacity 
+                key={shop.id} 
+                style={styles.topShopItem}
+                onPress={() => navigation.navigate('Shop', { shopId: shop.id })}
+              >
+                <View style={styles.shopAvatarWrapper}>
+                  <Image source={{ uri: shop.avatar }} style={styles.shopAvatarCircle} />
+                  <View style={styles.ratingBadge}>
+                    <Star size={8} color="white" fill="white" />
+                    <Text style={styles.ratingText}>{shop.rating}</Text>
+                  </View>
+                </View>
+                <Text style={styles.topShopName} numberOfLines={1}>{shop.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Flash Deals - Only show for "For You" */}
+      {activeCategory === 'for-you' && (
+        <View style={styles.flashDealsSection}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.titleWithIcon}>
+              <Zap size={18} color={colors.primary} fill={colors.primary} />
+              <Text style={[styles.sectionTitle, { marginLeft: 4 }]}>Flash Deals</Text>
+            </View>
+            <TouchableOpacity>
+              <Text style={styles.seeAllText}>See All</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.flashDealsContent}>
+            {flashDeals.map(deal => (
+              <TouchableOpacity 
+                key={deal.id} 
+                style={styles.flashDealCard}
+                onPress={() => navigation.navigate('ProductDetail', { product: deal })}
+              >
+                <View style={styles.flashDealImageContainer}>
+                  <Image source={{ uri: deal.imageUrl || deal.image }} style={styles.flashDealImage} />
+                  <View style={styles.flashDiscountBadge}>
+                    <Text style={styles.flashDiscountText}>-{deal.discount}%</Text>
+                  </View>
+                </View>
+                <Text style={styles.flashDealName} numberOfLines={1}>{deal.name}</Text>
+                <View style={styles.flashPriceRow}>
+                  <Text style={styles.flashPrice}>₹{deal.price}</Text>
+                  <Text style={styles.flashOriginalPrice}>₹{deal.originalPrice}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Subcategories (Now scrollable directory style) */}
+      <View style={styles.directorySection}>
+        {activeCategory === 'for-you' ? (
+          <View style={styles.subcategoriesGrid}>
+            {(SUBCATEGORIES[activeCategory] || []).map(sub => (
+              <TouchableOpacity
+                key={sub.id}
+                style={[
+                  styles.subcategoryItemGrid,
+                  activeSubcategory === sub.id && styles.activeSubcategoryItem
+                ]}
+                onPress={() => handleSubcategoryPress(sub)}
+              >
+                <View style={styles.subcategoryIconBox}>
+                  <Text style={{ fontSize: 24 }}>{sub.icon}</Text>
+                </View>
+                <Text style={styles.subcategoryName}>{sub.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : (
+          <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false} 
+              contentContainerStyle={styles.subcategoriesRow}
+            >
+              {(SUBCATEGORIES[activeCategory] || []).map(sub => (
+                <TouchableOpacity
+                  key={sub.id}
+                  style={[
+                    styles.subcategoryItem,
+                    activeSubcategory === sub.id && styles.activeSubcategoryItem
+                  ]}
+                  onPress={() => handleSubcategoryPress(sub)}
+                >
+                  <View style={styles.subcategoryIconBox}>
+                    <Text style={{ fontSize: 24 }}>{sub.icon}</Text>
+                  </View>
+                  <Text style={styles.subcategoryName}>{sub.name}</Text>
+                </TouchableOpacity>
+              ))}
+          </ScrollView>
+        )}
+      </View>
 
        {/* Filter Title */}
        {activeFilterTitle && (
@@ -295,6 +409,7 @@ export default function MarketScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {renderStickyHeader()}
       <FlatList
         data={displayProducts}
         renderItem={renderProductItem}
@@ -324,6 +439,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  stickyHeaderContainer: {
+    backgroundColor: colors.card,
+    zIndex: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 4,
   },
   header: {
     flexDirection: 'row',
@@ -418,15 +544,26 @@ const styles = StyleSheet.create({
   activeCategoryTabText: {
     color: 'white',
   },
-  subcategoriesRow: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  subcategoryItem: {
-    alignItems: 'center',
-    marginRight: 16,
-    width: 60,
-  },
+    subcategoriesRow: {
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+    },
+    subcategoriesGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingHorizontal: 8,
+      paddingTop: 8,
+    },
+    subcategoryItemGrid: {
+      alignItems: 'center',
+      width: '20%',
+      marginBottom: 16,
+    },
+    subcategoryItem: {
+      alignItems: 'center',
+      marginRight: 16,
+      width: 60,
+    },
   activeSubcategoryItem: {
     opacity: 0.7,
   },
@@ -539,9 +676,151 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textMuted,
   },
-  buyText: {
-    fontSize: 11,
-    color: colors.primary,
-    fontWeight: '600',
-  }
-});
+    buyText: {
+      fontSize: 11,
+      color: colors.primary,
+      fontWeight: '600',
+    },
+    // New Sections Styles
+    sectionHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      marginBottom: 12,
+    },
+    titleWithIcon: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    sectionTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    seeAllText: {
+      fontSize: 14,
+      color: colors.primary,
+      fontWeight: '500',
+    },
+    topShopsSection: {
+      paddingVertical: 16,
+      backgroundColor: colors.card,
+      marginTop: 8,
+    },
+    topShopsContent: {
+      paddingHorizontal: 12,
+    },
+    topShopItem: {
+      alignItems: 'center',
+      marginHorizontal: 8,
+      width: 70,
+    },
+    shopAvatarWrapper: {
+      position: 'relative',
+      marginBottom: 4,
+    },
+    shopAvatarCircle: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      borderWidth: 2,
+      borderColor: colors.primary,
+    },
+    ratingBadge: {
+      position: 'absolute',
+      bottom: -2,
+      right: -2,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 4,
+      paddingVertical: 1,
+      borderRadius: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: 'white',
+    },
+    ratingText: {
+      color: 'white',
+      fontSize: 8,
+      fontWeight: 'bold',
+      marginLeft: 1,
+    },
+    topShopName: {
+      fontSize: 11,
+      color: colors.text,
+      textAlign: 'center',
+      fontWeight: '500',
+    },
+    flashDealsSection: {
+      paddingVertical: 16,
+      backgroundColor: colors.card,
+      marginTop: 8,
+    },
+    flashDealsContent: {
+      paddingHorizontal: 12,
+    },
+    flashDealCard: {
+      width: 130,
+      backgroundColor: colors.background,
+      borderRadius: 12,
+      marginHorizontal: 6,
+      padding: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    flashDealImageContainer: {
+      position: 'relative',
+      width: '100%',
+      height: 100,
+      borderRadius: 8,
+      overflow: 'hidden',
+      backgroundColor: colors.secondary,
+      marginBottom: 8,
+    },
+    flashDealImage: {
+      width: '100%',
+      height: '100%',
+      resizeMode: 'cover',
+    },
+    flashDiscountBadge: {
+      position: 'absolute',
+      top: 4,
+      left: 4,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+      borderRadius: 4,
+    },
+    flashDiscountText: {
+      color: 'white',
+      fontSize: 10,
+      fontWeight: 'bold',
+    },
+    flashDealName: {
+      fontSize: 12,
+      color: colors.text,
+      marginBottom: 4,
+    },
+    flashPriceRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+    },
+    flashPrice: {
+      fontSize: 14,
+      fontWeight: 'bold',
+      color: colors.primary,
+    },
+    flashOriginalPrice: {
+      fontSize: 10,
+      color: colors.textMuted,
+      textDecorationLine: 'line-through',
+      marginLeft: 4,
+    },
+    directorySection: {
+      paddingVertical: 16,
+      backgroundColor: colors.card,
+      marginTop: 8,
+    },
+  });
+

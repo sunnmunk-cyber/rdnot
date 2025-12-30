@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Dimensions, TouchableWithoutFeedback, Animated, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Volume2, VolumeX, Heart } from 'lucide-react-native';
+import { Volume2, VolumeX, Heart, Maximize2 } from 'lucide-react-native';
 import { ReelInfo } from './ReelInfo';
 import { ReelRightActions } from './ReelRightActions';
 import * as Haptics from 'expo-haptics';
@@ -25,6 +25,7 @@ interface ReelItemProps {
     onUserPress: (userId: string) => void;
     onMusicPress?: (music: string) => void;
     playbackSpeed?: number;
+    onToggleSpeed?: () => void;
     isUIHidden?: boolean;
 }
 
@@ -43,6 +44,7 @@ export const ReelItem = React.memo(({
     onUserPress,
     onMusicPress,
     playbackSpeed = 1.0,
+    onToggleSpeed,
     isUIHidden = false
 }: ReelItemProps) => {
     const video = useRef<Video>(null);
@@ -148,7 +150,7 @@ export const ReelItem = React.memo(({
         outputRange: ['0%', '100%']
     });
 
-    const videoHeightValue = isCommentsOpen ? containerHeight * 0.4 : containerHeight;
+
 
     const handleLikePress = () => {
         setLiked(!liked);
@@ -164,137 +166,170 @@ export const ReelItem = React.memo(({
         <View style={[styles.reelContainer, { height: containerHeight, backgroundColor: 'black', overflow: 'hidden' }]}>
             <TouchableWithoutFeedback onPress={isCommentsOpen ? () => toggleComments(null) : handleTap}>
                 <View style={{ flex: 1, backgroundColor: 'black' }}>
-                    <View style={{ height: videoHeightValue, width: '100%', overflow: 'hidden' }}>
-                        <Video
-                            ref={video}
-                            style={[
-                                styles.backgroundImage,
-                                isCommentsOpen && { width: '100%', height: '100%' }
-                            ]}
-                            source={{ uri: item.videoUrl }}
-                            useNativeControls={false}
-                            resizeMode={isCommentsOpen ? ResizeMode.CONTAIN : ResizeMode.COVER}
-                            isLooping
-                            shouldPlay={shouldPlay && !isPaused}
-                            isMuted={isMuted}
-                            volume={1.0}
-                            rate={playbackSpeed}
-                            onLoadStart={() => setIsLoading(true)}
-                            onLoad={() => setIsLoading(false)}
-                            onPlaybackStatusUpdate={(status: AVPlaybackStatus) => {
-                                if (status.isLoaded) {
-                                    setIsLoading(status.isBuffering);
-                                    if (status.durationMillis) {
-                                        progress.setValue(status.positionMillis / status.durationMillis);
-                                    }
-                                }
-                            }}
-                        />
-
-                        {/* Paused State Controls */}
-                        {isPaused && !isCommentsOpen && (
-                            <TouchableOpacity 
-                                style={styles.pausedControlsContainer}
-                                activeOpacity={1}
-                                onPress={() => {
-                                    if (video.current) {
-                                        video.current.playAsync();
-                                        setIsPaused(false);
-                                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                    }
-                                }}
-                            >
-                                <TouchableOpacity 
-                                    style={styles.pausedSpeakerButton}
-                                    onPress={(e) => { 
-                                        e.stopPropagation(); 
-                                        toggleMute(); 
+                    <View style={{ 
+                        height: isCommentsOpen ? '40%' : '100%',
+                        width: '100%',
+                        flexDirection: 'column',
+                        backgroundColor: 'black',
+                        overflow: 'hidden' 
+                    }}>
+                        <View style={{ 
+                            flex: 1,
+                            width: '100%',
+                            backgroundColor: 'black',
+                            overflow: 'hidden',
+                            justifyContent: 'flex-start',
+                            alignItems: 'center'
+                        }}>
+                            <View style={{
+                                width: '100%',
+                                height: isCommentsOpen ? '100%' : containerHeight - (insets.bottom + 48),
+                                overflow: 'hidden',
+                                justifyContent: 'center',
+                                alignItems: 'center'
+                            }}>
+                                <Video
+                                    ref={video}
+                                    style={[
+                                        isCommentsOpen ? { width: '100%', height: '100%' } : styles.backgroundImage
+                                    ]}
+                                    source={{ uri: item.videoUrl }}
+                                    useNativeControls={false}
+                                    resizeMode={ResizeMode.CONTAIN}
+                                    isLooping
+                                    shouldPlay={shouldPlay && !isPaused}
+                                    isMuted={isMuted}
+                                    volume={1.0}
+                                    rate={playbackSpeed}
+                                    onLoadStart={() => setIsLoading(true)}
+                                    onLoad={() => setIsLoading(false)}
+                                    onPlaybackStatusUpdate={(status: AVPlaybackStatus) => {
+                                        if (status.isLoaded) {
+                                            setIsLoading(status.isBuffering);
+                                            if (status.durationMillis) {
+                                                progress.setValue(status.positionMillis / status.durationMillis);
+                                            }
+                                        }
                                     }}
-                                    activeOpacity={0.7}
-                                >
-                                    {isMuted ? <VolumeX size={22} color="white" /> : <Volume2 size={22} color="white" />}
-                                </TouchableOpacity>
-                                
-                                <View style={styles.playIconCircle}>
-                                    <View style={styles.playTriangle} />
-                                </View>
-                            </TouchableOpacity>
-                        )}
-
-                        {/* Double Tap Heart Animation */}
-                        {showHeartAnimation && (
-                            <Animated.View style={[styles.heartAnimationContainer, {
-                                transform: [{ scale: heartScale }],
-                                opacity: heartOpacity,
-                            }]}>
-                                <Heart size={100} color="#ff2b55" fill="#ff2b55" />
-                            </Animated.View>
-                        )}
-
-                        {/* Loading Indicator */}
-                        {isLoading && (
-                            <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}>
-                                <ActivityIndicator size="large" color="white" />
-                            </View>
-                        )}
-                        
-                        {/* Carousel Dots */}
-                        {hasCarousel && (
-                            <View style={styles.carouselDotsContainer}>
-                                {item.images.map((_: any, index: number) => (
-                                    <View
-                                        key={index}
-                                        style={[
-                                            styles.carouselDot,
-                                            index === currentImageIndex && styles.carouselDotActive
-                                        ]}
-                                    />
-                                ))}
-                            </View>
-                        )}
-
-                        <View style={[styles.contentContainer, { opacity: (isCommentsOpen || isUIHidden) ? 0 : 1 }]}>
-                            {!isCommentsOpen && (
-                                <LinearGradient
-                                    colors={['rgba(0,0,0,0.3)', 'transparent', 'transparent', 'rgba(0,0,0,0.8)']}
-                                    style={styles.gradientOverlay}
                                 />
+                            </View>
+
+                            {/* Paused State Controls */}
+                            {isPaused && !isCommentsOpen && (
+                                <TouchableOpacity 
+                                    style={styles.pausedControlsContainer}
+                                    activeOpacity={1}
+                                    onPress={() => {
+                                        if (video.current) {
+                                            video.current.playAsync();
+                                            setIsPaused(false);
+                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                        }
+                                    }}
+                                >
+                                    <TouchableOpacity 
+                                        style={styles.pausedSpeakerButton}
+                                        onPress={(e) => { 
+                                            e.stopPropagation(); 
+                                            toggleMute(); 
+                                        }}
+                                        activeOpacity={0.7}
+                                    >
+                                        {isMuted ? <VolumeX size={22} color="white" /> : <Volume2 size={22} color="white" />}
+                                    </TouchableOpacity>
+                                    
+                                    <View style={styles.playIconCircle}>
+                                        <View style={styles.playTriangle} />
+                                    </View>
+                                </TouchableOpacity>
                             )}
 
-                            {/* Left Info */}
-                            <View style={[styles.leftInfoContainer, { bottom: infoBottomSpacing }]}>
-                                <ReelInfo 
-                                    item={item} 
-                                    onFollow={() => { }} 
-                                    onUserPress={() => onUserPress(item.user.id || '1')} 
-                                    onMusicPress={() => onMusicPress?.(item.music)}
-                                    onDescriptionPress={() => toggleComments(item.id, false, true)}
-                                />
-                            </View>
+                            {/* Double Tap Heart Animation */}
+                            {showHeartAnimation && (
+                                <Animated.View style={[styles.heartAnimationContainer, {
+                                    transform: [{ scale: heartScale }],
+                                    opacity: heartOpacity,
+                                }]}>
+                                    <Heart size={100} color="#ff2b55" fill="#ff2b55" />
+                                </Animated.View>
+                            )}
 
-                            {/* Right Actions - Pushed Up */}
-                            <View style={[styles.rightActionsContainer, { bottom: infoBottomSpacing + 20 }]}>
-                                <ReelRightActions
-                                    item={{ ...item, isLiked: liked }}
-                                    spinValue={progress}
-                                    onLike={handleLikePress}
-                                    onFavorite={() => onBookmark(item.id)}
-                                    onComment={() => toggleComments(item.id)}
-                                    onShare={() => onShare(item.id)}
-                                    onMore={onMoreOptions}
-                                    onMusicPress={() => onMusicPress?.(item.music)}
-                                />
-                            </View>
+                            {/* Loading Indicator */}
+                            {isLoading && (
+                                <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}>
+                                    <ActivityIndicator size="large" color="white" />
+                                </View>
+                            )}
+                            
+                            {/* Carousel Dots */}
+                            {hasCarousel && (
+                                <View style={styles.carouselDotsContainer}>
+                                    {item.images.map((_: any, index: number) => (
+                                        <View
+                                            key={index}
+                                            style={[
+                                                styles.carouselDot,
+                                                index === currentImageIndex && styles.carouselDotActive
+                                            ]}
+                                        />
+                                    ))}
+                                </View>
+                            )}
+
+                            {!isCommentsOpen && !isUIHidden && (
+                                <View style={styles.contentContainer}>
+                                    <LinearGradient
+                                        colors={['rgba(0,0,0,0.3)', 'transparent', 'transparent', 'rgba(0,0,0,0.8)']}
+                                        style={styles.gradientOverlay}
+                                    />
+
+                                    {/* Left Info */}
+                                    <View style={[styles.leftInfoContainer, { bottom: infoBottomSpacing }]}>
+                                        <ReelInfo 
+                                            item={item} 
+                                            onFollow={() => { }} 
+                                            onUserPress={() => onUserPress(item.user.id || '1')} 
+                                            onMusicPress={() => onMusicPress?.(item.music)}
+                                            onDescriptionPress={() => toggleComments(item.id, false, true)}
+                                        />
+                                    </View>
+
+                                    {/* Right Actions - Pushed Up */}
+                                    <View style={[styles.rightActionsContainer, { bottom: infoBottomSpacing + 20 }]}>
+                                        <ReelRightActions
+                                            item={{ ...item, isLiked: liked }}
+                                            spinValue={progress}
+                                            onLike={handleLikePress}
+                                            onFavorite={() => onBookmark(item.id)}
+                                            onComment={() => toggleComments(item.id)}
+                                            onShare={() => onShare(item.id)}
+                                            onMore={onMoreOptions}
+                                            onMusicPress={() => onMusicPress?.(item.music)}
+                                        />
+                                    </View>
+                                </View>
+                            )}
                         </View>
+                        
+                        {/* Progress Bar - Strictly below the video content */}
+                        {shouldPlay && (
+                             <View style={ isCommentsOpen ? 
+                                { height: 4, width: '100%', backgroundColor: 'black', zIndex: 100 } : 
+                                { 
+                                    position: 'absolute',
+                                    bottom: insets.bottom + 48,
+                                    left: 0, 
+                                    right: 0,
+                                    height: 3, 
+                                    backgroundColor: 'rgba(255,255,255,0.3)',
+                                    zIndex: 100
+                                }
+                             }>
+                                <Animated.View style={[styles.progressBar, { width: progressWidth, height: isCommentsOpen ? 4 : 3 }]} />
+                            </View>
+                        )}
                     </View>
                     
-                    {/* Progress bar */}
-                    {!isCommentsOpen && shouldPlay && (
-                        <View style={[styles.progressBarContainer, { bottom: insets.bottom + 48 }]}>
-                            <Animated.View style={[styles.progressBar, { width: progressWidth }]} />
-                        </View>
-                    )}
-
                     {/* Speaker Icon - Only Show if comments OPEN */}
                     {isCommentsOpen && (
                         <TouchableOpacity
@@ -443,5 +478,54 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
+    },
+    commentFooterBar: {
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        height: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        zIndex: 60,
+        gap: 8,
+    },
+    commentInputPlaceholder: {
+        flex: 1,
+        height: 38,
+        backgroundColor: 'rgba(0,0,0,0.4)',
+        borderRadius: 19,
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.2)',
+    },
+    commentPlaceholderText: {
+        color: 'rgba(255,255,255,0.7)',
+        fontSize: 13,
+    },
+    expandButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: 'rgba(0,0,0,0.4)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.2)',
+    },
+    footerSpeedButton: {
+        height: 38,
+        paddingHorizontal: 12,
+        borderRadius: 19,
+        backgroundColor: 'rgba(0,0,0,0.4)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.2)',
+    },
+    footerSpeedText: {
+        color: 'white',
+        fontSize: 13,
+        fontWeight: 'bold',
     },
 });

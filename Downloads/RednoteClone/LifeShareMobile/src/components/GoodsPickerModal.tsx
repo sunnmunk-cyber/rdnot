@@ -1,25 +1,10 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, FlatList, Image, Dimensions } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, FlatList, Image, Dimensions, ActivityIndicator } from 'react-native';
 import { Search, ShoppingBag, X, CheckCircle, ShoppingCart, Package } from 'lucide-react-native';
+import { productsApi, cartApi, ordersApi } from '../services/api';
+import { Product } from '../types';
 
 const { height } = Dimensions.get('window');
-
-// Mock Data
-const STORE_ITEMS = [
-    { id: '1', name: 'Summer Dress', price: '$29.99', image: 'https://picsum.photos/200/300?random=1' },
-    { id: '2', name: 'Beach Hat', price: '$12.00', image: 'https://picsum.photos/200/300?random=2' },
-    { id: '3', name: 'Sunglasses', price: '$15.50', image: 'https://picsum.photos/200/300?random=3' },
-    { id: '4', name: 'Sandals', price: '$22.00', image: 'https://picsum.photos/200/300?random=4' },
-    { id: '5', name: 'Tote Bag', price: '$18.00', image: 'https://picsum.photos/200/300?random=5' },
-];
-
-const CART_ITEMS = [
-    { id: '2', name: 'Beach Hat', price: '$12.00', image: 'https://picsum.photos/200/300?random=2' },
-];
-
-const PURCHASED_ITEMS = [
-    { id: '6', name: 'Vintage Camera', price: '$150.00', image: 'https://picsum.photos/200/300?random=6' },
-];
 
 interface GoodsPickerModalProps {
     visible: boolean;
@@ -30,19 +15,60 @@ interface GoodsPickerModalProps {
 export default function GoodsPickerModal({ visible, onClose, onSelect }: GoodsPickerModalProps) {
     const [activeTab, setActiveTab] = useState<'store' | 'cart' | 'purchased'>('store');
     const [searchQuery, setSearchQuery] = useState('');
+    const [items, setItems] = useState<any[]>([]);
+    const [loading, setLoading] = useState(false);
 
-    const getData = () => {
-        const source = activeTab === 'store' ? STORE_ITEMS : activeTab === 'cart' ? CART_ITEMS : PURCHASED_ITEMS;
-        if (!searchQuery) return source;
-        return source.filter(item => item.name.toLowerCase().includes(searchQuery.toLowerCase()));
-    };
+    const fetchData = useCallback(async () => {
+        if (!visible) return;
+        
+        setLoading(true);
+        try {
+            let response;
+            if (activeTab === 'store') {
+                if (searchQuery) {
+                    response = await productsApi.search(searchQuery);
+                } else {
+                    response = await productsApi.getAll();
+                }
+                setItems(response.data);
+            } else if (activeTab === 'cart') {
+                response = await cartApi.get();
+                // Map cart items to match the expected product format if needed
+                const cartProducts = response.data.map((item: any) => item.product || item);
+                setItems(cartProducts);
+            } else if (activeTab === 'purchased') {
+                response = await ordersApi.getMyOrders();
+                // Map order items to products
+                const purchasedProducts = response.data.map((order: any) => ({
+                    ...order.product,
+                    orderId: order.id,
+                    purchasedAt: order.createdAt
+                }));
+                setItems(purchasedProducts);
+            }
+        } catch (error) {
+            console.error('Error fetching goods:', error);
+            setItems([]);
+        } finally {
+            setLoading(false);
+        }
+    }, [activeTab, searchQuery, visible]);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
 
     const renderItem = ({ item }: { item: any }) => (
         <TouchableOpacity style={styles.itemCard} onPress={() => onSelect(item)}>
-            <Image source={{ uri: item.image }} style={styles.itemImage} />
+            <Image 
+                source={{ uri: item.imageUrl || item.image || 'https://via.placeholder.com/150' }} 
+                style={styles.itemImage} 
+            />
             <View style={styles.itemInfo}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemPrice}>{item.price}</Text>
+                <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.itemPrice}>
+                    {typeof item.price === 'number' ? `$${item.price.toFixed(2)}` : item.price}
+                </Text>
                 {activeTab === 'purchased' && (
                     <View style={styles.purchasedBadge}>
                         <CheckCircle size={14} color="#4ade80" />
@@ -57,7 +83,7 @@ export default function GoodsPickerModal({ visible, onClose, onSelect }: GoodsPi
     );
 
     return (
-        <Modal visible={visible} animationType="slide" transparent>
+        <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
             <View style={styles.overlay}>
                 <View style={styles.container}>
                     {/* Header */}
@@ -74,21 +100,21 @@ export default function GoodsPickerModal({ visible, onClose, onSelect }: GoodsPi
                             style={[styles.tab, activeTab === 'store' && styles.activeTab]}
                             onPress={() => setActiveTab('store')}
                         >
-                            <ShoppingBag size={16} color={activeTab === 'store' ? '#fff' : '#888'} />
+                            <ShoppingBag size={16} color={activeTab === 'store' ? '#ff2b55' : '#888'} />
                             <Text style={[styles.tabText, activeTab === 'store' && styles.activeTabText]}>Store</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={[styles.tab, activeTab === 'cart' && styles.activeTab]}
                             onPress={() => setActiveTab('cart')}
                         >
-                            <ShoppingCart size={16} color={activeTab === 'cart' ? '#fff' : '#888'} />
+                            <ShoppingCart size={16} color={activeTab === 'cart' ? '#ff2b55' : '#888'} />
                             <Text style={[styles.tabText, activeTab === 'cart' && styles.activeTabText]}>Cart</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={[styles.tab, activeTab === 'purchased' && styles.activeTab]}
                             onPress={() => setActiveTab('purchased')}
                         >
-                            <Package size={16} color={activeTab === 'purchased' ? '#fff' : '#888'} />
+                            <Package size={16} color={activeTab === 'purchased' ? '#ff2b55' : '#888'} />
                             <Text style={[styles.tabText, activeTab === 'purchased' && styles.activeTabText]}>Purchased</Text>
                         </TouchableOpacity>
                     </View>
@@ -106,17 +132,23 @@ export default function GoodsPickerModal({ visible, onClose, onSelect }: GoodsPi
                     </View>
 
                     {/* Content */}
-                    <FlatList
-                        data={getData()}
-                        keyExtractor={item => item.id}
-                        renderItem={renderItem}
-                        contentContainerStyle={styles.listContent}
-                        ListEmptyComponent={
-                            <View style={styles.emptyState}>
-                                <Text style={styles.emptyText}>No items found</Text>
-                            </View>
-                        }
-                    />
+                    {loading ? (
+                        <View style={styles.centerContainer}>
+                            <ActivityIndicator size="large" color="#ff2b55" />
+                        </View>
+                    ) : (
+                        <FlatList
+                            data={items}
+                            keyExtractor={(item, index) => item.id || index.toString()}
+                            renderItem={renderItem}
+                            contentContainerStyle={styles.listContent}
+                            ListEmptyComponent={
+                                <View style={styles.emptyState}>
+                                    <Text style={styles.emptyText}>No items found</Text>
+                                </View>
+                            }
+                        />
+                    )}
                 </View>
             </View>
         </Modal>
@@ -130,7 +162,7 @@ const styles = StyleSheet.create({
         justifyContent: 'flex-end',
     },
     container: {
-        height: height * 0.75, // 75% height
+        height: height * 0.75,
         backgroundColor: '#1E1E1E',
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
@@ -253,5 +285,10 @@ const styles = StyleSheet.create({
     emptyText: {
         color: '#666',
         fontSize: 14,
+    },
+    centerContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
     }
 });

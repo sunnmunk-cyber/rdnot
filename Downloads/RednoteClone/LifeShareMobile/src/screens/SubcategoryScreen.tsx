@@ -55,7 +55,7 @@ export default function SubcategoryScreen() {
   const renderPost = ({ item, index }: { item: Post, index: number }) => (
     <TouchableOpacity
       style={[styles.postCard, { height: index % 3 === 0 ? 240 : 180 }]}
-      onPress={() => navigation.navigate('PostDetail', { post: item })}
+      onPress={() => navigation.navigate('PostDetail', { post: item, headerTitle: category.name })}
     >
       <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
       <LinearGradient

@@ -16,7 +16,12 @@ import ProfileScreen from '../screens/ProfileScreen';
 import PostDetailScreen from '../screens/PostDetailScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
 import MessagesScreen from '../screens/MessagesScreen';
+import MessagesSearchScreen from '../screens/MessagesSearchScreen';
+import CreateCommunityScreen from '../screens/CreateCommunityScreen';
+import ScanScreen from '../screens/ScanScreen';
+import AddFriendsScreen from '../screens/AddFriendsScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import NotificationSubPage from '../screens/NotificationSubPage';
 import SearchScreen from '../screens/SearchScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import CartScreen from '../screens/CartScreen';
@@ -61,13 +66,11 @@ import {
   SwitchAccountScreen 
 } from '../screens/SettingsDetailScreens';
 import {
-  AddFriendsScreen,
   DraftsScreen,
   CommentsScreen,
   HistoryScreen,
   OrdersScreen,
   GuidelinesScreen,
-  ScanScreen,
   HelpCenterScreen
 } from '../screens/SidebarScreens';
 import WalletScreen from '../screens/WalletScreen';
@@ -149,14 +152,15 @@ function HomeTabs() {
           tabBarBadgeStyle: { backgroundColor: colors.primary, fontSize: 10 }
         }}
       />
-      <Tab.Screen
-        name="Profile"
-        component={UserProfileScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => <User size={size} color={color} strokeWidth={2} />,
-          tabBarLabel: 'Profile'
-        }}
-      />
+        <Tab.Screen
+          name="Profile"
+          component={ProfileScreen}
+          options={{
+            tabBarIcon: ({ color, size }) => <User size={size} color={color} strokeWidth={2} />,
+            tabBarLabel: 'Profile'
+          }}
+        />
+
     </Tab.Navigator>
   );
 }
@@ -177,14 +181,17 @@ export default function AppNavigator() {
         {/* Detail Screens */}
         <Stack.Screen name="PostDetail" component={PostDetailScreen} />
         <Stack.Screen name="ProductDetail" component={ProductDetailScreen} />
+        <Stack.Screen name="CreateCommunity" component={CreateCommunityScreen} />
 
         {/* Communication */}
         <Stack.Screen name="Messages" component={MessagesScreen} />
+        <Stack.Screen name="MessagesSearch" component={MessagesSearchScreen} />
         <Stack.Screen name="Chat" component={ChatScreen} />
         <Stack.Screen name="Call" component={CallScreen} />
         <Stack.Screen name="ChatOptions" component={ChatOptionsScreen} />
         <Stack.Screen name="NewMessage" component={NewMessageScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="NotificationSubPage" component={NotificationSubPage} />
 
         {/* Profile & Settings */}
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />

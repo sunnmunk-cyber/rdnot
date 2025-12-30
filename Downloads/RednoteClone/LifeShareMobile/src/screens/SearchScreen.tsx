@@ -17,8 +17,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { colors } from '../theme/colors';
 import { useQuery } from '@tanstack/react-query';
-import { searchApi, reelsApi } from '../services/api';
+import { searchApi, reelsApi, usersApi } from '../services/api';
 import * as Haptics from 'expo-haptics';
+import { SUGGESTED_USERS, SuggestedUser } from '../services/mockData';
+import { CheckCircle, Users } from 'lucide-react-native';
 
 const { width } = Dimensions.get('window');
 const COLUMN_WIDTH = width / 3;
@@ -67,11 +69,28 @@ const CATEGORY_TABS = ['All', 'Users', 'Posts', 'Products', 'Videos', 'Live'];
 
 const recentSearches = ['Fashion trends', 'Healthy recipes', 'Travel tips', 'Skincare routine'];
 
-const suggestedUsers = [
-  { id: '1', username: 'fashionista', displayName: 'Fashion Queen', avatar: 'https://picsum.photos/50/50?random=70', followers: '12.5K' },
-  { id: '2', username: 'foodlover', displayName: 'Chef Mike', avatar: 'https://picsum.photos/50/50?random=71', followers: '8.2K' },
-  { id: '3', username: 'traveler', displayName: 'World Explorer', avatar: 'https://picsum.photos/50/50?random=72', followers: '25K' },
-];
+const formatFollowers = (count: number): string => {
+  if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+  return count.toString();
+};
+
+const getSuggestionReasonText = (reason: string, mutualFriends?: number): string => {
+  switch (reason) {
+    case 'mutual_friends':
+      return mutualFriends ? `${mutualFriends} mutual friends` : 'Friends follow';
+    case 'similar_interests':
+      return 'Similar interests';
+    case 'popular':
+      return 'Popular creator';
+    case 'new_creator':
+      return 'Rising creator';
+    case 'followed_by':
+      return 'Followed by friends';
+    default:
+      return 'Suggested';
+  }
+};
 
 const trendingSearches = [
   { id: '1', term: '#trending', count: '2.5M posts' },
@@ -114,10 +133,14 @@ const styles = StyleSheet.create({
   trendingTerm: { fontSize: 15, fontWeight: '500', color: colors.text },
   trendingCount: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   userItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  suggestedAvatarWrapper: { position: 'relative' },
   userAvatar: { width: 48, height: 48, borderRadius: 24 },
+  verifiedBadgeSmall: { position: 'absolute', bottom: 0, right: -2, backgroundColor: colors.card, borderRadius: 8 },
   userInfo: { flex: 1, marginLeft: 12 },
   username: { fontWeight: '600', color: colors.text },
   displayName: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  suggestionReasonRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  suggestionReasonSmall: { fontSize: 11, color: colors.textMuted },
   followBtn: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 6 },
   followBtnText: { color: colors.white, fontWeight: '600', fontSize: 13 },
   gridContainer: { flex: 1, backgroundColor: 'black' },
@@ -385,15 +408,32 @@ export default function SearchScreen() {
             ))}
           </View>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Suggested Users</Text>
-            {suggestedUsers.map((user) => (
-              <TouchableOpacity key={user.id} style={styles.userItem} onPress={() => navigation.navigate('UserProfile', { userId: user.id })}>
-                <Image source={{ uri: user.avatar }} style={styles.userAvatar} />
-                <View style={styles.userInfo}><Text style={styles.username}>{user.username}</Text><Text style={styles.displayName}>{user.displayName} • {user.followers} followers</Text></View>
-                <TouchableOpacity style={styles.followBtn}><Text style={styles.followBtnText}>Follow</Text></TouchableOpacity>
-              </TouchableOpacity>
-            ))}
-          </View>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Discover Creators</Text>
+                <TouchableOpacity><Text style={styles.clearText}>See All</Text></TouchableOpacity>
+              </View>
+              {SUGGESTED_USERS.slice(0, 5).map((user: SuggestedUser) => (
+                <TouchableOpacity key={user.id} style={styles.userItem} onPress={() => navigation.navigate('UserProfile', { userId: user.id })}>
+                  <View style={styles.suggestedAvatarWrapper}>
+                    <Image source={{ uri: user.avatar }} style={styles.userAvatar} />
+                    {user.isVerified && (
+                      <View style={styles.verifiedBadgeSmall}>
+                        <CheckCircle size={12} color="#fff" fill={colors.primary} />
+                      </View>
+                    )}
+                  </View>
+                  <View style={styles.userInfo}>
+                    <Text style={styles.username}>{user.username}</Text>
+                    <Text style={styles.displayName}>{user.displayName} • {formatFollowers(user.followersCount)} followers</Text>
+                    <View style={styles.suggestionReasonRow}>
+                      {user.suggestionReason === 'mutual_friends' && <Users size={10} color={colors.textMuted} />}
+                      <Text style={styles.suggestionReasonSmall}>{getSuggestionReasonText(user.suggestionReason, user.mutualFriends)}</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={styles.followBtn}><Text style={styles.followBtnText}>Follow</Text></TouchableOpacity>
+                </TouchableOpacity>
+              ))}
+            </View>
         </ScrollView>
       )}
 

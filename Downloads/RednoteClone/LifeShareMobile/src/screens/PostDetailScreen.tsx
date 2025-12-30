@@ -13,34 +13,31 @@ import {
   Alert,
   Dimensions,
   FlatList,
+  ActivityIndicator,
 } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { ArrowLeft, MoreHorizontal, Heart, MessageCircle, Send, Bookmark, Music, Volume2, VolumeX } from 'lucide-react-native';
+import { ArrowLeft, MoreHorizontal, Heart, MessageCircle, Send, Bookmark, Music, Volume2, VolumeX, X } from 'lucide-react-native';
 import { colors } from '../theme/colors';
 import { RootStackParamList } from '../types/navigation';
-import { commentsApi, postsApi, reportsApi, usersApi, getCurrentUserId } from '../services/api';
+import { postsApi, reportsApi, usersApi, getCurrentUserId } from '../services/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ReelCommentSheet } from '../components/Reels/ReelCommentSheet';
+import { Ionicons } from '@expo/vector-icons';
+import { Modal, TouchableWithoutFeedback } from 'react-native';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-
-// CommentItem removed
-
+const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const PostDetailItem = ({ post, onCommentPress }: { post: any, onCommentPress: () => void }) => {
   const queryClient = useQueryClient();
-
-  // Simple comment count fetch if needed, or rely on post.commentsCount
-  // We won't fetch full comments list here anymore
-
-
-
   const [isLiked, setIsLiked] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [moreOptionsVisible, setMoreOptionsVisible] = useState(false);
+
+  // ... rest of the code ...
 
   // Check follow status
   useQuery({
@@ -143,45 +140,110 @@ const PostDetailItem = ({ post, onCommentPress }: { post: any, onCommentPress: (
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => {
-              Alert.alert(
-                'Post Options',
-                'What would you like to do?',
-                [
-                  { text: 'Share', onPress: async () => {
-                      try {
-                        await Share.share({ message: `Check out this post by ${post.user?.username}` });
-                      } catch (e) {
-                        console.error(e);
-                      }
-                    } 
-                  },
-                  { text: 'Copy Link', onPress: () => Alert.alert('Success', 'Link copied to clipboard') },
-                  { text: 'Save', onPress: () => Alert.alert('Saved', 'Post saved to collections') },
-                  { text: 'Not Interested', onPress: () => Alert.alert('Thanks', "We'll show fewer posts like this.") },
-                  { 
-                    text: 'Report', 
-                    style: 'destructive', 
-                    onPress: () => {
-                      Alert.alert(
-                        'Report Post',
-                        'Why are you reporting this post?',
-                        [
-                          { text: 'Spam', onPress: () => handleReport('spam') },
-                          { text: 'Inappropriate Content', onPress: () => handleReport('inappropriate') },
-                          { text: 'Harassment', onPress: () => handleReport('harassment') },
-                          { text: 'Cancel', style: 'cancel' }
-                        ]
-                      );
-                    } 
-                  },
-                  { text: 'Cancel', style: 'cancel' }
-                ]
-              );
-            }}>
+          <TouchableOpacity onPress={() => setMoreOptionsVisible(true)}>
             <MoreHorizontal size={24} color={colors.text} />
           </TouchableOpacity>
         </View>
+
+        <Modal
+          visible={moreOptionsVisible}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setMoreOptionsVisible(false)}
+        >
+          <TouchableWithoutFeedback onPress={() => setMoreOptionsVisible(false)}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View style={styles.modalHandle} />
+                  <TouchableOpacity 
+                    style={styles.modalCloseButton} 
+                    onPress={() => setMoreOptionsVisible(false)}
+                  >
+                    <X size={24} color={colors.text} />
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={async () => {
+                    setMoreOptionsVisible(false);
+                    try {
+                      await Share.share({ message: `Check out this post by ${post.user?.username}` });
+                    } catch (e) {
+                      console.error(e);
+                    }
+                  }}
+                >
+                  <Send size={24} color={colors.text} />
+                  <Text style={styles.modalOptionText}>Share</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setMoreOptionsVisible(false);
+                    Alert.alert('Success', 'Link copied to clipboard');
+                  }}
+                >
+                  <Ionicons name="link-outline" size={24} color={colors.text} />
+                  <Text style={styles.modalOptionText}>Copy Link</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setMoreOptionsVisible(false);
+                    saveMutation.mutate(isSaved);
+                  }}
+                >
+                  <Bookmark size={24} color={isSaved ? colors.primary : colors.text} fill={isSaved ? colors.primary : 'transparent'} />
+                  <Text style={styles.modalOptionText}>{isSaved ? 'Saved' : 'Save'}</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setMoreOptionsVisible(false);
+                    Alert.alert('Thanks', "We'll show fewer posts like this.");
+                  }}
+                >
+                  <Ionicons name="eye-off-outline" size={24} color={colors.text} />
+                  <Text style={styles.modalOptionText}>Not Interested</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => {
+                    setMoreOptionsVisible(false);
+                    Alert.alert(
+                      'Report Post',
+                      'Why are you reporting this post?',
+                      [
+                        { text: 'Spam', onPress: () => handleReport('spam') },
+                        { text: 'Inappropriate Content', onPress: () => handleReport('inappropriate') },
+                        { text: 'Harassment', onPress: () => handleReport('harassment') },
+                        { text: 'Cancel', style: 'cancel' }
+                      ]
+                    );
+                  }}
+                >
+                  <Ionicons name="flag-outline" size={24} color={colors.error || 'red'} />
+                  <Text style={[styles.modalOptionText, { color: colors.error || 'red' }]}>Report</Text>
+                </TouchableOpacity>
+
+                <View style={styles.divider} />
+
+                <TouchableOpacity 
+                  style={styles.modalOption} 
+                  onPress={() => setMoreOptionsVisible(false)}
+                >
+                  <Text style={[styles.modalOptionText, { color: colors.error || 'red', marginLeft: 0, textAlign: 'center', width: '100%' }]}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
       </View>
 
       {/* Media Carousel */}
@@ -286,13 +348,34 @@ export default function PostDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'PostDetail'>>();
   // Ensure params exist with a default object, though RouteProp implies they are present if strictly typed
-  const { post: initialPost, postsList = [], initialIndex = 0, headerTitle } = route.params || {};
+  const { post: paramPost, postId, postsList = [], initialIndex = 0, headerTitle } = route.params || {};
   
+  // Fetch post if not provided but ID is
+  const { data: fetchedPost, isLoading } = useQuery({
+      queryKey: ['post', postId],
+      queryFn: async () => {
+          if (!postId) return null;
+          const res = await postsApi.getById(postId);
+          return res.data;
+      },
+      enabled: !paramPost && !!postId
+  });
+
+  const initialPost = paramPost || fetchedPost;
+
   // Handle case where initialPost is passed alone, put it in list if needed
   const displayList = postsList.length > 0 ? postsList : (initialPost ? [initialPost] : []);
 
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [showComments, setShowComments] = useState(false);
+
+  if (isLoading) {
+      return (
+          <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+              <ActivityIndicator size="large" color={colors.primary} />
+          </SafeAreaView>
+      );
+  }
 
   if (displayList.length === 0) return null;
 
@@ -302,7 +385,7 @@ export default function PostDetailScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{headerTitle || 'Explore'}</Text>
+        <Text style={styles.headerTitle}>{headerTitle || 'Feed'}</Text>
         <View style={{ width: 24 }} /> 
       </View>
 
@@ -562,5 +645,52 @@ const styles = StyleSheet.create({
     padding: 8,
     backgroundColor: 'rgba(0,0,0,0.5)',
     borderRadius: 20,
-  }
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: 40,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+    position: 'relative',
+    width: '100%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: colors.border,
+  },
+  modalCloseButton: {
+    position: 'absolute',
+    right: 0,
+    padding: 4,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    gap: 15,
+  },
+  modalOptionText: {
+    fontSize: 16,
+    color: colors.text,
+    fontWeight: '500',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 10,
+  },
 });

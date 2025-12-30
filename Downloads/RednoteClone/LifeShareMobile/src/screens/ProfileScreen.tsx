@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,10 +17,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { authApi, postsApi, usersApi, collectionsApi } from '../services/api';
-import { Post } from '../types';
+import { authApi, usersApi, collectionsApi, setCurrentUserId } from '../services/api';
+import { Post, User as UserType } from '../types';
 import { colors } from '../theme/colors';
 import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../context/AuthContext';
+import { MOCK_USER, SUGGESTED_USERS as MOCK_SUGGESTED_USERS, SuggestedUser } from '../services/mockData';
 import {
   Settings,
   MoreHorizontal,
@@ -40,9 +42,12 @@ import {
   Scan,
   QrCode,
   PlaySquare,
-  User
+  User,
+  MessageCircle,
+  Video,
+  CheckCircle,
+  Users
 } from 'lucide-react-native';
-import { setAuthToken } from '../config/api';
 
 const { width } = Dimensions.get('window');
 const POST_SIZE = width / 3;
@@ -58,133 +63,113 @@ const DEFAULT_HIGHLIGHTS: Highlight[] = [
   { id: '2', name: 'Food', icon: '🍕' },
   { id: '3', name: 'Fashion', icon: '👗' },
   { id: '4', name: 'DIY', icon: '🎨' },
+  { id: '5', name: 'Beauty', icon: '💄' },
+  { id: '6', name: 'Fitness', icon: '💪' },
+  { id: '7', name: 'Tech', icon: '📱' },
+  { id: '8', name: 'Pets', icon: '🐶' },
+  { id: '9', name: 'Music', icon: '🎵' },
 ];
 
-const SUGGESTED_USERS = [
-  { id: '101', username: 'alice_w', displayName: 'Alice', avatar: 'https://i.pravatar.cc/150?u=a' },
-  { id: '102', username: 'bobby', displayName: 'Bob', avatar: 'https://i.pravatar.cc/150?u=b' },
-  { id: '103', username: 'charlie_d', displayName: 'Charlie', avatar: 'https://i.pravatar.cc/150?u=c' },
-  { id: '104', username: 'diana_prince', displayName: 'Diana', avatar: 'https://i.pravatar.cc/150?u=d' },
-];
+const formatFollowers = (count: number): string => {
+  if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+  return count.toString();
+};
 
-const mockUser = {
-  id: '1',
-  username: 'guest',
-  displayName: 'Guest User',
-  avatar: 'https://via.placeholder.com/150',
-  bio: 'Please log in to see your profile',
-  postsCount: 0,
-  followersCount: 0,
-  followingCount: 0,
-  isPrivate: 0,
+const getSuggestionReasonText = (reason: string, mutualFriends?: number): string => {
+  switch (reason) {
+    case 'mutual_friends':
+      return mutualFriends ? `${mutualFriends} mutual friends` : 'Friends follow';
+    case 'similar_interests':
+      return 'Similar interests';
+    case 'popular':
+      return 'Popular creator';
+    case 'new_creator':
+      return 'Rising creator';
+    case 'followed_by':
+      return 'Followed by friends';
+    default:
+      return 'Suggested';
+  }
 };
 
 export default function ProfileScreen() {
   const navigation = useNavigation<any>();
+  const { user: authUser, logout, refreshUser: refreshAuthUser } = useAuth();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'posts' | 'reels' | 'saved' | 'liked' | 'tagged'>('posts');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [highlights, setHighlights] = useState(DEFAULT_HIGHLIGHTS);
 
   const [isSidebarVisible, setIsSidebarVisible] = useState(false);
-  const suggestedUsers = SUGGESTED_USERS;
+  const [suggestedUsers, setSuggestedUsers] = useState(MOCK_SUGGESTED_USERS);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
 
-  const { data: user, isLoading: isUserLoading, refetch: refetchUser } = useQuery({
-    queryKey: ['me'],
+  const currentUser = authUser || MOCK_USER;
+
+  // Data Fetching
+  const { data: fetchedUserPosts, refetch: refetchPosts } = useQuery({
+    queryKey: ['user-posts', currentUser.id],
     queryFn: async () => {
-      try {
-        const response = await authApi.getMe();
-        return response.data;
-      } catch (e) {
-        return null;
-      }
+      const res = await usersApi.getPosts(currentUser.id);
+      return res.data;
     },
-    retry: false,
+    enabled: !!currentUser.id,
   });
 
-  const { data: fetchedUserPosts, isLoading: isPostsLoading, refetch: refetchPosts } = useQuery({
-    queryKey: ['user-posts', user?.id],
+  const { data: fetchedSavedPosts } = useQuery({
+    queryKey: ['saved-posts', currentUser.id],
     queryFn: async () => {
-      if (!user?.id) return [];
-      const response = await usersApi.getPosts(user.id);
-      return response.data;
+      const res = await collectionsApi.getSavedPosts();
+      return res.data;
     },
-    enabled: !!user?.id,
+    enabled: !!currentUser.id,
   });
 
-  const onRefresh = async () => {
-    setIsRefreshing(true);
-    await Promise.all([refetchUser(), refetchPosts()]);
-    setIsRefreshing(false);
-  };
-
-  const handleLogout = () => {
-    Alert.alert(
-      "Log Out",
-      "Are you sure you want to log out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Log Out",
-          style: "destructive",
-          onPress: async () => {
-            await setAuthToken(null);
-            navigation.reset({
-              index: 0,
-              routes: [{ name: 'Login' }],
-            });
-          }
-        }
-      ]
-    );
-  };
-
-  const queryClient = useQueryClient();
   const privacyMutation = useMutation({
-    mutationFn: usersApi.updatePrivacy,
+    mutationFn: (isPrivate: boolean) => usersApi.updateProfile({ isPrivate: isPrivate ? 1 : 0 }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['me'] });
-      Alert.alert('Success', 'Privacy settings updated');
-    },
-    onError: () => {
-      Alert.alert('Error', 'Failed to update privacy settings');
-    }
-  });
-
-  const handleSettings = () => {
-    setIsSidebarVisible(true);
-  };
-
-  const renderPost = ({ item }: { item: Post }) => (
-    <TouchableOpacity
-      style={styles.postItem}
-      onPress={() => navigation.navigate('PostDetail', { post: item })}
-    >
-      <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
-    </TouchableOpacity>
-  );
-
-  const { data: fetchedSavedPosts, isLoading: isSavedLoading } = useQuery({
-    queryKey: ['saved-posts'],
-    queryFn: async () => {
-      const response = await collectionsApi.getSavedPosts();
-      return response.data;
+      queryClient.invalidateQueries({ queryKey: ['user-profile', currentUser.id] });
+      refreshAuthUser();
     },
   });
 
-  const currentUser = user || mockUser;
-  const userPosts = fetchedUserPosts || [];
-  
-  const savedPosts = fetchedSavedPosts || [];
-  // Liked posts mock for now
+  const userPosts = Array.isArray(fetchedUserPosts) ? fetchedUserPosts : [];
+  const savedPosts = Array.isArray(fetchedSavedPosts) ? fetchedSavedPosts : [];
   const likedPosts = userPosts.slice(1, 3);
   const reelsPosts = userPosts.filter(p => p.postType === 'video');
-  const taggedPosts: any[] = [];
+  const taggedPosts: Post[] = [];
 
-  const displayPosts = activeTab === 'posts' ? userPosts
+  const displayPosts: Post[] = activeTab === 'posts' ? userPosts
     : activeTab === 'reels' ? reelsPosts
     : activeTab === 'saved' ? savedPosts
     : activeTab === 'liked' ? likedPosts
     : taggedPosts;
+
+  const onRefresh = async () => {
+    setIsRefreshing(true);
+    await Promise.all([refreshAuthUser(), refetchPosts()]);
+    setIsRefreshing(false);
+  };
+
+  const renderPost = useCallback(({ item }: { item: Post }) => (
+    <TouchableOpacity
+      key={item.id}
+      style={styles.postItem}
+      onPress={() => navigation.navigate('PostDetail', { post: item, headerTitle: 'Posts' })}
+    >
+      {item.postType === 'video' ? (
+        <View style={styles.postImage}>
+           <Image source={{ uri: item.videoUrl || item.imageUrl }} style={styles.postImage} />
+           <View style={{ position: 'absolute', top: 5, right: 5 }}>
+              <PlaySquare size={16} color="white" />
+           </View>
+        </View>
+      ) : (
+        <Image source={{ uri: item.imageUrl }} style={styles.postImage} />
+      )}
+    </TouchableOpacity>
+  ), [navigation]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -279,48 +264,91 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Suggested for you */}
-          <View style={styles.suggestedSection}>
-            <View style={styles.suggestedHeader}>
-              <Text style={styles.suggestedTitle}>Suggested for you</Text>
-              <TouchableOpacity>
-                <Text style={styles.seeAllText}>See All</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.suggestedList}>
-              {suggestedUsers.map((u) => {
-                 const [isFollowing, setIsFollowing] = useState(false);
-                 
-                 const handleFollow = () => {
-                    setIsFollowing(true);
-                    // In a real app, optimize optimistic update
-                    if (currentUser && currentUser.id) {
-                         usersApi.follow(u.id, currentUser.id).catch(() => setIsFollowing(false));
-                    }
-                 };
-
-                 return (
-                  <View key={u.id} style={styles.suggestedCard}>
-                    <TouchableOpacity style={styles.closeBtn}>
-                      <X size={14} color={colors.textMuted} />
-                    </TouchableOpacity>
-                    <Image source={{ uri: u.avatar }} style={styles.suggestedAvatar} />
-                    <Text style={styles.suggestedName} numberOfLines={1}>{u.displayName}</Text>
-                    <Text style={styles.suggestedHandle} numberOfLines={1}>@{u.username}</Text>
-                    <TouchableOpacity 
-                      style={[styles.followBtn, isFollowing && styles.followingBtn]}
-                      onPress={handleFollow}
-                      disabled={isFollowing}
-                    >
-                      <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
-                        {isFollowing ? 'Following' : 'Follow'}
-                      </Text>
+            {/* Suggested for you */}
+            {suggestedUsers.length > 0 && (
+              <View style={styles.suggestedSection}>
+                  <View style={styles.suggestedHeader}>
+                    <Text style={styles.suggestedTitle}>Suggested for you</Text>
+                    <TouchableOpacity onPress={() => navigation.navigate('Search')}>
+                      <Text style={styles.seeAllText}>See All</Text>
                     </TouchableOpacity>
                   </View>
-                 );
-              })}
-            </ScrollView>
-          </View>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.suggestedList}>
+                    {suggestedUsers.map((u: SuggestedUser) => {
+                      const isFollowing = followingIds.has(u.id);
+                      
+                      const handleFollow = () => {
+                        if (isFollowing) {
+                          setFollowingIds(prev => {
+                            const newSet = new Set(prev);
+                            newSet.delete(u.id);
+                            return newSet;
+                          });
+                          usersApi.unfollow(u.id, currentUser.id).catch(() => {
+                            setFollowingIds(prev => new Set(prev).add(u.id));
+                          });
+                        } else {
+                          setFollowingIds(prev => new Set(prev).add(u.id));
+                          usersApi.follow(u.id, currentUser.id).catch(() => {
+                            setFollowingIds(prev => {
+                              const newSet = new Set(prev);
+                              newSet.delete(u.id);
+                              return newSet;
+                            });
+                          });
+                        }
+                      };
+
+                      const handleDismiss = () => {
+                        setSuggestedUsers(prev => prev.filter(user => user.id !== u.id));
+                      };
+
+                      return (
+                        <View key={u.id} style={styles.suggestedCard}>
+                          <TouchableOpacity 
+                            style={styles.closeBtn} 
+                            onPress={handleDismiss}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          >
+                            <X size={14} color={colors.textMuted} />
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => navigation.navigate('UserProfile', { userId: u.id })}>
+                            <View style={styles.suggestedAvatarContainer}>
+                              <Image source={{ uri: u.avatar }} style={styles.suggestedAvatar} />
+                              {u.isVerified && (
+                                <View style={styles.verifiedBadge}>
+                                  <CheckCircle size={14} color="#fff" fill={colors.primary} />
+                                </View>
+                              )}
+                            </View>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => navigation.navigate('UserProfile', { userId: u.id })}>
+                            <Text style={styles.suggestedName} numberOfLines={1}>{u.displayName}</Text>
+                          </TouchableOpacity>
+                          <Text style={styles.suggestedHandle} numberOfLines={1}>@{u.username}</Text>
+                          <Text style={styles.suggestedFollowers}>{formatFollowers(u.followersCount)} followers</Text>
+                          <View style={styles.suggestionReasonContainer}>
+                            {u.suggestionReason === 'mutual_friends' && <Users size={10} color={colors.textMuted} />}
+                            <Text style={styles.suggestionReasonText} numberOfLines={1}>
+                              {getSuggestionReasonText(u.suggestionReason, u.mutualFriends)}
+                            </Text>
+                          </View>
+                          <TouchableOpacity 
+                            style={[styles.followBtn, isFollowing && styles.followingBtn]}
+                            onPress={handleFollow}
+                          >
+                            <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
+                              {isFollowing ? 'Following' : 'Follow'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+
+                </ScrollView>
+              </View>
+            )}
 
           {/* Highlights */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.highlightsContainer}>
@@ -462,17 +490,17 @@ export default function ProfileScreen() {
 
                 <View style={styles.sidebarDivider} />
 
-                <TouchableOpacity
-                  style={[styles.sidebarItem, { marginTop: 'auto', marginBottom: 20 }]}
-                  onPress={async () => {
-                    setIsSidebarVisible(false);
-                    await setAuthToken(null);
-                    navigation.reset({
-                      index: 0,
-                      routes: [{ name: 'Login' }],
-                    });
-                  }}
-                >
+                  <TouchableOpacity
+                    style={[styles.sidebarItem, { marginTop: 'auto', marginBottom: 20 }]}
+                    onPress={async () => {
+                      setIsSidebarVisible(false);
+                      await logout();
+                      navigation.reset({
+                        index: 0,
+                        routes: [{ name: 'Login' }],
+                      });
+                    }}
+                  >
                   <LogOut size={20} color={colors.error || '#FF4B4B'} />
                   <Text style={[styles.sidebarItemText, { color: colors.error || '#FF4B4B' }]}>Log Out</Text>
                 </TouchableOpacity>
@@ -648,15 +676,16 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
   },
   suggestedCard: {
-    width: 140,
-    height: 190,
+    width: 150,
+    height: 220,
     borderWidth: 1,
     borderColor: colors.borderLight || '#eee',
-    borderRadius: 8,
+    borderRadius: 12,
     marginRight: 10,
     padding: 12,
     alignItems: 'center',
     position: 'relative',
+    backgroundColor: colors.card,
   },
   closeBtn: {
     position: 'absolute',
@@ -664,23 +693,50 @@ const styles = StyleSheet.create({
     right: 8,
     opacity: 0.6,
   },
+  suggestedAvatarContainer: {
+    position: 'relative',
+    marginTop: 8,
+  },
   suggestedAvatar: {
     width: 64,
     height: 64,
     borderRadius: 32,
     marginBottom: 8,
-    marginTop: 8,
+  },
+  verifiedBadge: {
+    position: 'absolute',
+    bottom: 6,
+    right: -2,
+    backgroundColor: colors.card,
+    borderRadius: 10,
   },
   suggestedName: {
     fontSize: 14,
     fontWeight: '600',
     color: colors.text,
     marginBottom: 2,
+    textAlign: 'center',
   },
   suggestedHandle: {
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textMuted,
-    marginBottom: 12,
+    marginBottom: 2,
+  },
+  suggestedFollowers: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '500',
+    marginBottom: 4,
+  },
+  suggestionReasonContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginBottom: 8,
+  },
+  suggestionReasonText: {
+    fontSize: 10,
+    color: colors.textMuted,
   },
   followBtn: {
     backgroundColor: colors.primary,

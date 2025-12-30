@@ -12,7 +12,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { MasonryFlashList, FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Menu, Search, MapPin, Users, ArrowRight, Play } from 'lucide-react-native';
+import { Menu, Search, MapPin, Users, ArrowRight, Play, ShoppingBag } from 'lucide-react-native';
 
 import { colors } from '../theme/colors';
 import { Post, Story } from '../types';
@@ -153,22 +153,23 @@ export default function HomeScreen() {
         style={[styles.postCard, { height, margin: 4 }]}
         onPress={() => {
             if (item.postType === 'video') {
-                 const reelData = [{
-                    id: item.id,
-                    videoUrl: item.videoUrl || '',
-                    user: item.user,
-                    description: item.title || item.description || '',
-                    likes: String(item.likesCount),
-                    comments: String(item.commentsCount),
-                    shares: '0',
-                    favorites: '0',
-                    music: 'Original Audio',
-                    isLiked: false
-                 }];
-                 navigation.navigate('Reels', { reelsData: reelData, initialIndex: 0, title: 'Video' });
-            } else {
-                navigation.navigate('PostDetail', { post: item });
-            }
+                   const reelData = [{
+                      id: item.id,
+                      videoUrl: item.videoUrl || '',
+                      user: item.user,
+                      description: item.title || item.description || '',
+                      likes: String(item.likesCount),
+                      comments: String(item.commentsCount),
+                      shares: '0',
+                      favorites: '0',
+                      music: 'Original Audio',
+                      isLiked: false,
+                      taggedProduct: item.taggedProduct
+                   }];
+                     navigation.navigate('Reels', { reelsData: reelData, initialIndex: 0, title: activeSubTab });
+                } else {
+                    navigation.navigate('PostDetail', { post: item, headerTitle: activeSubTab });
+                }
         }}
         activeOpacity={0.9}
       >
@@ -186,6 +187,14 @@ export default function HomeScreen() {
             {item.title}
           </Text>
           <View style={styles.postFooter}>
+            {item.taggedProduct && (
+              <View style={styles.productTag}>
+                <ShoppingBag size={10} color="white" />
+                <Text style={styles.productTagText} numberOfLines={1}>
+                  {item.taggedProduct.name}
+                </Text>
+              </View>
+            )}
             <View style={styles.userInfo}>
               <CachedImage uri={item.user?.avatar || 'https://via.placeholder.com/50'} style={styles.userAvatar} />
               <Text style={styles.username} numberOfLines={1}>{item.user?.username || 'User'}</Text>
@@ -198,7 +207,7 @@ export default function HomeScreen() {
         </View>
       </TouchableOpacity>
     );
-  }, [navigation, CachedImage]);
+    }, [navigation, CachedImage, activeSubTab]);
 
   const ListHeader = useCallback(() => (
     <View style={{ paddingBottom: 10 }}>
@@ -633,12 +642,28 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 10
   },
-  likeCount: {
-    fontSize: 11,
-    color: colors.white,
-    marginLeft: 4,
-    fontWeight: '600'
-  },
+    likeCount: {
+      fontSize: 11,
+      color: colors.white,
+      marginLeft: 4,
+      fontWeight: '600'
+    },
+    productTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4,
+      marginBottom: 4,
+      maxWidth: '100%',
+    },
+    productTagText: {
+      color: 'white',
+      fontSize: 10,
+      fontWeight: '600',
+      marginLeft: 4,
+    },
 
   // Local & Community Styles
   localContainer: {

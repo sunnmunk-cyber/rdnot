@@ -8,12 +8,14 @@ import {
   Image,
   Dimensions,
   FlatList,
-  Alert
+  Alert,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { CreditCard, Wallet, ArrowUp, ArrowDown, Clock } from 'lucide-react-native';
+import { CreditCard, Wallet, ArrowUp, ArrowDown, Clock, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../theme/colors';
 
@@ -25,16 +27,71 @@ const TRANSACTIONS = [
   { id: '5', title: 'Refund', date: '2024-03-10', amount: '+ $24.99', type: 'credit' },
 ];
 
+const TOPUP_AMOUNTS = [10, 25, 50, 100, 200, 500];
+
 export default function WalletScreen() {
   const navigation = useNavigation();
   const [balance, setBalance] = useState(125.50);
+  const [transactions, setTransactions] = useState(TRANSACTIONS);
+  const [showTopUpModal, setShowTopUpModal] = useState(false);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
+  const [customAmount, setCustomAmount] = useState('');
+  const [withdrawAmount, setWithdrawAmount] = useState('');
 
   const handleTopUp = () => {
-    Alert.alert('Top Up', 'Payment gateway integration needed.');
+    setShowTopUpModal(true);
   };
 
   const handleWithdraw = () => {
-    Alert.alert('Withdraw', 'Withdrawal flow integration needed.');
+    setShowWithdrawModal(true);
+  };
+
+  const confirmTopUp = () => {
+    const amount = selectedAmount || parseFloat(customAmount);
+    if (!amount || amount <= 0) {
+      Alert.alert('Error', 'Please select or enter an amount');
+      return;
+    }
+    
+    setBalance(prev => prev + amount);
+    const newTransaction = {
+      id: Date.now().toString(),
+      title: 'Top Up',
+      date: new Date().toISOString().split('T')[0],
+      amount: `+ $${amount.toFixed(2)}`,
+      type: 'credit',
+    };
+    setTransactions(prev => [newTransaction, ...prev]);
+    setShowTopUpModal(false);
+    setSelectedAmount(null);
+    setCustomAmount('');
+    Alert.alert('Success', `$${amount.toFixed(2)} has been added to your wallet!`);
+  };
+
+  const confirmWithdraw = () => {
+    const amount = parseFloat(withdrawAmount);
+    if (!amount || amount <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount');
+      return;
+    }
+    if (amount > balance) {
+      Alert.alert('Error', 'Insufficient balance');
+      return;
+    }
+    
+    setBalance(prev => prev - amount);
+    const newTransaction = {
+      id: Date.now().toString(),
+      title: 'Withdrawal',
+      date: new Date().toISOString().split('T')[0],
+      amount: `- $${amount.toFixed(2)}`,
+      type: 'debit',
+    };
+    setTransactions(prev => [newTransaction, ...prev]);
+    setShowWithdrawModal(false);
+    setWithdrawAmount('');
+    Alert.alert('Success', `$${amount.toFixed(2)} withdrawal request submitted. Funds will arrive in 2-3 business days.`);
   };
 
   return (
@@ -97,7 +154,7 @@ export default function WalletScreen() {
         {/* Recent Transactions */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Recent Transactions</Text>
-          {TRANSACTIONS.map((item) => (
+          {transactions.map((item) => (
             <View key={item.id} style={styles.transactionItem}>
               <View style={[styles.transactionIcon, item.type === 'credit' ? styles.creditIcon : styles.debitIcon]}>
                 <Ionicons 
@@ -117,6 +174,97 @@ export default function WalletScreen() {
           ))}
         </View>
       </ScrollView>
+
+      {/* Top Up Modal */}
+      <Modal visible={showTopUpModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Top Up Wallet</Text>
+              <TouchableOpacity onPress={() => setShowTopUpModal(false)}>
+                <X size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            
+            <Text style={styles.modalLabel}>Select Amount</Text>
+            <View style={styles.amountGrid}>
+              {TOPUP_AMOUNTS.map((amount) => (
+                <TouchableOpacity
+                  key={amount}
+                  style={[styles.amountChip, selectedAmount === amount && styles.amountChipActive]}
+                  onPress={() => { setSelectedAmount(amount); setCustomAmount(''); }}
+                >
+                  <Text style={[styles.amountChipText, selectedAmount === amount && styles.amountChipTextActive]}>
+                    ${amount}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            
+            <Text style={styles.modalLabel}>Or Enter Custom Amount</Text>
+            <View style={styles.customAmountInput}>
+              <Text style={styles.currencySymbol}>$</Text>
+              <TextInput
+                style={styles.amountInput}
+                placeholder="0.00"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="decimal-pad"
+                value={customAmount}
+                onChangeText={(text) => { setCustomAmount(text); setSelectedAmount(null); }}
+              />
+            </View>
+            
+            <TouchableOpacity style={styles.confirmButton} onPress={confirmTopUp}>
+              <Text style={styles.confirmButtonText}>Add Funds</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Withdraw Modal */}
+      <Modal visible={showWithdrawModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Withdraw Funds</Text>
+              <TouchableOpacity onPress={() => setShowWithdrawModal(false)}>
+                <X size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            
+            <Text style={styles.availableBalance}>Available: ${balance.toFixed(2)}</Text>
+            
+            <Text style={styles.modalLabel}>Enter Amount</Text>
+            <View style={styles.customAmountInput}>
+              <Text style={styles.currencySymbol}>$</Text>
+              <TextInput
+                style={styles.amountInput}
+                placeholder="0.00"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="decimal-pad"
+                value={withdrawAmount}
+                onChangeText={setWithdrawAmount}
+              />
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.quickAmountRow}
+              onPress={() => setWithdrawAmount(balance.toFixed(2))}
+            >
+              <Text style={styles.quickAmountText}>Withdraw All</Text>
+            </TouchableOpacity>
+            
+            <View style={styles.withdrawInfo}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.textMuted} />
+              <Text style={styles.withdrawInfoText}>Funds will arrive in 2-3 business days</Text>
+            </View>
+            
+            <TouchableOpacity style={styles.confirmButton} onPress={confirmWithdraw}>
+              <Text style={styles.confirmButtonText}>Withdraw</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -298,5 +446,123 @@ const styles = StyleSheet.create({
   },
   debitText: {
     color: colors.text,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 40,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  modalLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textMuted,
+    marginBottom: 12,
+    marginTop: 16,
+  },
+  amountGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  amountChip: {
+    width: '30%',
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  amountChipActive: {
+    backgroundColor: colors.primary + '20',
+    borderColor: colors.primary,
+  },
+  amountChipText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  amountChipTextActive: {
+    color: colors.primary,
+  },
+  customAmountInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+  },
+  currencySymbol: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: colors.text,
+    marginRight: 8,
+  },
+  amountInput: {
+    flex: 1,
+    fontSize: 20,
+    color: colors.text,
+    paddingVertical: 14,
+  },
+  confirmButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 30,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  confirmButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  availableBalance: {
+    fontSize: 16,
+    color: colors.text,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  quickAmountRow: {
+    alignItems: 'flex-end',
+    marginTop: 8,
+  },
+  quickAmountText: {
+    color: colors.primary,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  withdrawInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 16,
+    gap: 8,
+  },
+  withdrawInfoText: {
+    fontSize: 13,
+    color: colors.textMuted,
+    flex: 1,
   },
 });
